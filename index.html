@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -11,113 +10,184 @@
 
     <div id="public-view">
         <header>
-            <a href="#" class="brand">
+            <a href="javascript:void(0)" onclick="showHomeSection()" class="brand">
                 <img id="site-logo" src="https://placehold.co" alt="Logo">
                 <span id="site-name">BlockHost</span>
             </a>
             <nav class="nav-menu">
-                <a href="#features">Features</a>
-                <a href="#pricing">Servers & Pricing</a>
-                <a href="#faq">FAQ</a>
+                <a href="#features" onclick="showHomeSection()">Features</a>
+                <a href="#pricing" onclick="showHomeSection()">Servers & Pricing</a>
+                <a href="#faq" onclick="showHomeSection()">FAQ</a>
             </nav>
-            <a href="#pricing" class="btn">Rent a Server</a>
+            <div class="header-actions" id="header-auth-area"></div>
         </header>
 
-        <section class="hero">
-            <div class="hero-glow"></div>
-            <div class="status-pill">
-                <span class="status-dot"></span>
-                All Node Locations (Frankfurt) Online – 99.9% Uptime
+        <section id="my-servers-view" class="pricing-wrapper" style="display: none; min-height: 75vh;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; flex-wrap: wrap; gap: 1rem;">
+                <div>
+                    <h2 style="font-size: 2rem;">My Game Servers</h2>
+                    <p style="color: var(--text-muted);">Manage your deployed servers, check IP addresses, and control power states.</p>
+                </div>
+                <button class="btn btn-outline" onclick="showHomeSection()">← Back to Store</button>
             </div>
-            <h1>Your Own <span>Minecraft & Game Server</span> in 60 Seconds</h1>
-            <p>Experience maximum performance without lag. Powered by AMD Ryzen 9 processors, NVMe SSDs, a one-click modpack installer, and permanent DDoS protection.</p>
-            <div class="hero-buttons">
-                <a href="#pricing" class="btn">Configure Your Server Now</a>
-                <a href="#features" class="btn btn-outline">Explore Our Hardware</a>
-            </div>
+            <div id="user-servers-grid" class="pricing-grid"></div>
         </section>
 
-        <section id="features" class="features-section">
-            <div class="features-grid">
-                <div class="feature-card">
-                    <div class="feature-icon">⚡</div>
-                    <h3>Instant Deployment</h3>
-                    <p>Your server is automatically installed after ordering and will be ready to play in less than a minute.</p>
+        <div id="storefront-content">
+            <section class="hero">
+                <div class="hero-glow"></div>
+                <div class="status-pill">
+                    <span class="status-dot"></span>
+                    All Node Locations (Frankfurt) Online – 99.9% Uptime
                 </div>
-                <div class="feature-card">
-                    <div class="feature-icon">🛡️</div>
-                    <h3>Arbor & Path DDoS Protection</h3>
-                    <p>Game server-optimized filters protect your community against attacks around the clock.</p>
+                <h1>Your Own <span>Minecraft & Game Server</span> in 60 Seconds</h1>
+                <p>Experience lag-free performance powered by AMD Ryzen 9 processors, NVMe SSDs, 1-click modpack installers, and enterprise DDoS protection.</p>
+                <div class="hero-buttons">
+                    <a href="#pricing" class="btn">Configure Server</a>
+                    <a href="#features" class="btn btn-outline">Explore Hardware</a>
                 </div>
-                <div class="feature-card">
-                    <div class="feature-icon">🧩</div>
-                    <h3>One-Click Modpacks & Plugins</h3>
-                    <p>Install Paper, Spigot, Forge, Fabric, or complete CurseForge modpacks with just one click through the web interface.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">🚀</div>
-                    <h3>Ryzen 9 & DDR5 RAM</h3>
-                    <p>We exclusively use modern desktop and server hardware to ensure consistently high TPS performance.</p>
-                </div>
-            </div>
-        </section>
+            </section>
 
-        <section id="pricing" class="pricing-wrapper">
-            <div class="section-header">
-                <h2>Choose Your Game & Plan</h2>
-                <p>Complete cost transparency – upgrade anytime with no hidden fees.</p>
-            </div>
-            <div class="game-selector" id="public-game-selector"></div>
-            <div class="pricing-grid" id="public-pricing-grid"></div>
-        </section>
+            <section id="features" class="features-section">
+                <div class="features-grid">
+                    <div class="feature-card">
+                        <div class="feature-icon">⚡</div>
+                        <h3>Instant Deployment</h3>
+                        <p>Your server is automatically installed after checkout and ready to join in under a minute.</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-icon">🛡️</div>
+                        <h3>Arbor & Path DDoS Shield</h3>
+                        <p>Custom game-traffic mitigation filters keep your community protected 24/7 against attacks.</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-icon">🧩</div>
+                        <h3>1-Click Modpacks & Plugins</h3>
+                        <p>Install Paper, Spigot, Forge, Fabric, or full CurseForge modpacks with a single click.</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-icon">🚀</div>
+                        <h3>Ryzen 9 & DDR5 RAM</h3>
+                        <p>We exclusively use modern high-clock hardware for consistently high TPS performance.</p>
+                    </div>
+                </div>
+            </section>
 
-        <section id="faq" class="faq-section">
-            <div class="section-header">
-                <h2>Frequently Asked Questions</h2>
-            </div>
-            <div class="faq-item">
-                <h4>How quickly will my Minecraft server be online?</h4>
-                <p>Immediately! Once you select your plan, our system automatically sets up your server and sends you the login credentials for the web interface.</p>
-            </div>
-            <div class="faq-item">
-                <h4>Can I upgrade to a larger plan later?</h4>
-                <p>Yes, you can add more RAM at any time. Your worlds, plugins, and settings will remain completely intact.</p>
-            </div>
-            <div class="faq-item">
-                <h4>Do I get full FTP and database access?</h4>
-                <p>Absolutely. Every server includes SFTP access, free MySQL databases, and an easy-to-use web panel.</p>
-            </div>
-        </section>
+            <section id="pricing" class="pricing-wrapper">
+                <div class="section-header">
+                    <h2>Choose Your Game & Plan</h2>
+                    <p>Full cost control – upgrade anytime with zero hidden fees.</p>
+                </div>
+                <div class="game-selector" id="public-game-selector"></div>
+                <div class="pricing-grid" id="public-pricing-grid"></div>
+            </section>
+
+            <section id="faq" class="faq-section">
+                <div class="section-header">
+                    <h2>Frequently Asked Questions</h2>
+                </div>
+                <div class="faq-item">
+                    <h4>How fast will my Minecraft server be online?</h4>
+                    <p>Instantly! Once you select your plan, our automated system deploys the server and adds it to your "My Servers" dashboard.</p>
+                </div>
+                <div class="faq-item">
+                    <h4>Can I upgrade my plan later?</h4>
+                    <p>Yes, you can add more RAM at any time. All your worlds, plugins, and configurations stay intact.</p>
+                </div>
+                <div class="faq-item">
+                    <h4>Do I get full FTP and database access?</h4>
+                    <p>Of course. Every server includes SFTP access, free MySQL databases, and an intuitive web control panel.</p>
+                </div>
+            </section>
+        </div>
 
         <footer>
             <p>&copy; 2026 <span id="footer-site-name">BlockHost</span> – High-Performance Game Server Hosting. All rights reserved.</p>
         </footer>
     </div>
 
+    <!-- SIGN IN / SIGN UP MODAL -->
+    <div id="auth-modal" class="modal-overlay">
+        <div class="modal-box">
+            <button class="modal-close" onclick="closeAuthModal()">×</button>
+            <h2 id="auth-title" style="margin-bottom: 0.5rem;">Sign In</h2>
+            <p id="auth-subtitle" style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;">Welcome back! Log in to manage your servers.</p>
+            
+            <div class="form-group" id="auth-name-group" style="display: none;">
+                <label>Username</label>
+                <input type="text" id="auth-username" placeholder="Steve">
+            </div>
+            <div class="form-group">
+                <label>Email Address</label>
+                <input type="email" id="auth-email" placeholder="you@example.com">
+            </div>
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password" id="auth-password" placeholder="••••••••">
+            </div>
+            <p id="auth-error" style="color: var(--danger); font-size: 0.85rem; margin-bottom: 1rem; display: none;"></p>
+            
+            <button class="btn" style="width: 100%;" id="auth-submit-btn" onclick="handleAuthSubmit()">Sign In</button>
+            
+            <p style="text-align: center; margin-top: 1.2rem; font-size: 0.9rem; color: var(--text-muted);">
+                <span id="auth-switch-text">Don't have an account?</span>
+                <a href="javascript:void(0)" id="auth-switch-link" onclick="toggleAuthMode()" style="color: var(--primary); font-weight: 600;">Sign Up</a>
+            </p>
+        </div>
+    </div>
+
+    <!-- ACCOUNT SETTINGS MODAL -->
+    <div id="account-modal" class="modal-overlay">
+        <div class="modal-box">
+            <button class="modal-close" onclick="closeAccountModal()">×</button>
+            <h2 style="margin-bottom: 0.4rem;">Account Manager</h2>
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.4rem;">Update your username or change your password.</p>
+            
+            <div class="form-group">
+                <label>Email Address</label>
+                <input type="email" id="acc-email" disabled style="opacity: 0.6; cursor: not-allowed;">
+            </div>
+            <div class="form-group">
+                <label>Username</label>
+                <input type="text" id="acc-username">
+            </div>
+            <div class="form-group">
+                <label>Current Password</label>
+                <input type="password" id="acc-old-password" placeholder="Enter current password">
+            </div>
+            <div class="form-group">
+                <label>New Password (optional)</label>
+                <input type="password" id="acc-new-password" placeholder="Leave blank to keep current">
+            </div>
+            <p id="acc-msg" style="font-size: 0.85rem; margin-bottom: 1rem; display: none;"></p>
+            <button class="btn" style="width: 100%;" onclick="saveAccountChanges()">Save Account Changes</button>
+        </div>
+    </div>
     <div id="admin-view">
         <aside class="sidebar">
             <div>
                 <div class="sidebar-title">⚙️ Admin Panel</div>
                 <ul class="nav-links">
                     <li class="nav-item active" onclick="switchTab('general', this)">General</li>
-                    <li class="nav-item" onclick="switchTab('statistic', this)">Statistics</li>
+                    <li class="nav-item" onclick="switchTab('statistic', this)">Statistic</li>
                     <li class="nav-item" onclick="switchTab('logs', this)">Logs</li>
                     <li class="nav-item" onclick="switchTab('games', this)">Games</li>
                     <li class="nav-item" onclick="switchTab('prices', this)">Prices / Bundles</li>
+                    <li class="nav-item" onclick="switchTab('users', this)">Users</li>
                 </ul>
             </div>
-            <button class="btn btn-outline" onclick="exitAdmin()">← Back to Homepage</button>
+            <button class="btn btn-outline" onclick="exitAdmin()">← Back to Website</button>
         </aside>
 
         <main class="admin-content">
             <div id="tab-general" class="admin-tab active">
                 <div class="admin-header">
                     <h2>General Settings</h2>
-                    <p style="color: var(--text-muted);">Customize your hosting provider's name, logo, and colors.</p>
+                    <p style="color: var(--text-muted);">Customize your hosting brand name, logo, and theme colors.</p>
                 </div>
                 <div class="card">
                     <div class="form-group">
-                        <label>Provider Name</label>
+                        <label>Brand Name</label>
                         <input type="text" id="input-site-name" placeholder="e.g. BlockHost">
                     </div>
                     <div class="form-group">
@@ -125,7 +195,7 @@
                         <input type="text" id="input-site-logo" placeholder="https://...">
                     </div>
                     <div class="form-group">
-                        <label>Primary Color (Buttons & Accents)</label>
+                        <label>Primary Accent Color</label>
                         <input type="color" id="input-primary-color" value="#10b981">
                     </div>
                     <div class="form-group">
@@ -134,21 +204,35 @@
                     </div>
                     <button class="btn" onclick="saveGeneralSettings()">Save Changes</button>
                 </div>
+
+                <div class="card">
+                    <h3 style="margin-bottom: 0.5rem;">Permanent Backup & Restore</h3>
+                    <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">
+                        All changes, users, games, and plans are saved automatically. Download a backup file to transfer or permanently store everything.
+                    </p>
+                    <div style="display: flex; gap: 0.8rem; flex-wrap: wrap;">
+                        <button class="btn btn-outline" onclick="exportBackup()">⬇ Download Backup (.json)</button>
+                        <label class="btn btn-outline" style="cursor: pointer; margin: 0;">
+                            ⬆ Restore Backup
+                            <input type="file" id="import-backup-file" accept=".json" style="display: none;" onchange="importBackup(event)">
+                        </label>
+                    </div>
+                </div>
             </div>
 
             <div id="tab-statistic" class="admin-tab">
                 <div class="admin-header">
                     <h2>Statistics</h2>
-                    <p style="color: var(--text-muted);">Overview of running game servers and available plans.</p>
+                    <p style="color: var(--text-muted);">Overview of active game servers, users, and plans.</p>
                 </div>
                 <div class="stats-grid">
                     <div class="stat-box">
-                        <h3>Running Game Servers</h3>
-                        <div class="number">1.842</div>
+                        <h3>Deployed Servers</h3>
+                        <div class="number" id="stat-server-count">0</div>
                     </div>
                     <div class="stat-box">
-                        <h3>Monthly Revenue</h3>
-                        <div class="number">18.450 €</div>
+                        <h3>Registered Users</h3>
+                        <div class="number" id="stat-user-count">0</div>
                     </div>
                     <div class="stat-box">
                         <h3>Available Games</h3>
@@ -164,7 +248,7 @@
             <div id="tab-logs" class="admin-tab">
                 <div class="admin-header">
                     <h2>System & Admin Logs</h2>
-                    <p style="color: var(--text-muted);">Record of all dashboard changes.</p>
+                    <p style="color: var(--text-muted);">Audit trail of dashboard activities, orders, and logins.</p>
                 </div>
                 <div class="card">
                     <ul class="log-list" id="log-container"></ul>
@@ -174,22 +258,22 @@
             <div id="tab-games" class="admin-tab">
                 <div class="admin-header">
                     <h2>Manage Games</h2>
-                    <p style="color: var(--text-muted);">Add new games for which you want to offer server hosting.</p>
+                    <p style="color: var(--text-muted);">Add or remove supported games for your hosting platform.</p>
                 </div>
                 <div class="card">
-                    <h3 style="margin-bottom: 1rem;">Add a New Game</h3>
+                    <h3 style="margin-bottom: 1rem;">Add New Game</h3>
                     <div class="form-group">
                         <label>Game Name (e.g. Valheim, Rust, FiveM)</label>
                         <input type="text" id="game-name" placeholder="Enter game name...">
                     </div>
                     <div class="form-group">
                         <label>Icon / Image URL (Optional)</label>
-                        <input type="text" id="game-icon" placeholder="https://... (leave empty for default icon)">
+                        <input type="text" id="game-icon" placeholder="https://... (leave empty for default badge)">
                     </div>
                     <button class="btn" onclick="addGame()">+ Add Game</button>
                 </div>
                 <div class="card">
-                    <h3 style="margin-bottom: 1rem;">Available Games</h3>
+                    <h3 style="margin-bottom: 1rem;">Supported Games</h3>
                     <div id="admin-game-list"></div>
                 </div>
             </div>
@@ -197,12 +281,12 @@
             <div id="tab-prices" class="admin-tab">
                 <div class="admin-header">
                     <h2>Prices / Bundles</h2>
-                    <p style="color: var(--text-muted);">Create server plans and assign them to a game.</p>
+                    <p style="color: var(--text-muted);">Create server hosting plans and assign them to a game.</p>
                 </div>
                 <div class="card">
-                    <h3 style="margin-bottom: 1rem;">Create a New Plan</h3>
+                    <h3 style="margin-bottom: 1rem;">Create New Plan</h3>
                     <div class="form-group">
-                        <label>Select Associated Game</label>
+                        <label>Select Game</label>
                         <select id="plan-game-select"></select>
                     </div>
                     <div class="form-group">
@@ -214,14 +298,25 @@
                         <input type="number" step="0.01" id="plan-price" placeholder="9.99">
                     </div>
                     <div class="form-group">
-                        <label>Hardware & Features (separate with commas)</label>
-                        <input type="text" id="plan-features" placeholder="8 GB DDR5 RAM, Ryzen 9 CPU, NVMe SSD, DDoS Protection">
+                        <label>Hardware & Features (comma-separated)</label>
+                        <input type="text" id="plan-features" placeholder="8 GB DDR5 RAM, Ryzen 9 CPU, NVMe SSD, DDoS Shield">
                     </div>
                     <button class="btn" onclick="addPlan()">+ Add Plan</button>
                 </div>
                 <div class="card">
                     <h3 style="margin-bottom: 1rem;">Active Plans</h3>
                     <div id="admin-plan-list"></div>
+                </div>
+            </div>
+
+            <div id="tab-users" class="admin-tab">
+                <div class="admin-header">
+                    <h2>User Management</h2>
+                    <p style="color: var(--text-muted);">All created accounts are saved permanently. Manage roles or delete accounts here.</p>
+                </div>
+                <div class="card">
+                    <h3 style="margin-bottom: 1rem;">Registered Accounts</h3>
+                    <div id="admin-user-list"></div>
                 </div>
             </div>
         </main>

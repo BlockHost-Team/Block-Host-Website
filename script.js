@@ -212,7 +212,7 @@ function saveAccountChanges() {
     addLog(`Account updated for ${currentUser.email}${newPass ? ' (password changed)' : ''}.`);
 
     msgEl.style.color = 'var(--primary)';
-    msgEl.innerText = "Account changes saved permanently!";
+    msgEl.innerText = "Account changes aren't permanent!";
     msgEl.style.display = 'block';
 }
 function openMyServers() {

@@ -1,268 +1,101 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BlockHost — Server Panel</title>
-  <style>
-    :root {
-      --bg: #0b0f17;
-      --surface: #131a26;
-      --border: #232f45;
-      --text: #e6edf7;
-      --muted: #8b9bb4;
-      --accent: #3b82f6;
-      --green: #22c55e;
-      --amber: #f59e0b;
-      --red: #ef4444;
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    body {
-      font-family: system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-      padding: 16px;
-    }
-
-    .container {
-      max-width: 960px;
-      margin: 0 auto;
-      display: grid;
-      gap: 16px;
-    }
-
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-      padding: 14px 18px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-    }
-
-    .brand { font-weight: 700; font-size: 1.1rem; letter-spacing: 0.2px; }
-    .brand span { color: var(--accent); }
-
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      background: rgba(34, 197, 94, 0.14);
-      color: var(--green);
-    }
-
-    .badge.offline { background: rgba(239, 68, 68, 0.14); color: var(--red); }
-    .badge.starting { background: rgba(245, 158, 11, 0.14); color: var(--amber); }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-    }
-
-    .top-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-
-    .server-meta { color: var(--muted); font-size: 0.9rem; }
-
-    .actions {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    button {
-      border: 1px solid transparent;
-      border-radius: 8px;
-      padding: 8px 14px;
-      font-weight: 600;
-      font-size: 0.9rem;
-      cursor: pointer;
-      color: #fff;
-      transition: opacity 0.15s;
-    }
-
-    button:hover { opacity: 0.9; }
-    .btn-start { background: var(--green); color: #062110; }
-    .btn-restart { background: var(--amber); color: #241602; }
-    .btn-stop { background: var(--red); }
-    .btn-send { background: var(--accent); }
-
-    .stats {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 12px;
-    }
-
-    .stat-box {
-      background: #0e1420;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-    }
-
-    .stat-label {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.85rem;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-
-    .bar {
-      height: 8px;
-      background: #1d273b;
-      border-radius: 999px;
-      overflow: hidden;
-    }
-
-    .bar > span {
-      display: block;
-      height: 100%;
-      background: var(--accent);
-      border-radius: 999px;
-    }
-
-    .console-log {
-      background: #070a0f;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-      height: 240px;
-      overflow-y: auto;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.85rem;
-      color: #c8d6eb;
-      white-space: pre-wrap;
-      margin-bottom: 10px;
-    }
-
-    .console-form {
-      display: flex;
-      gap: 8px;
-    }
-
-    .console-form input {
-      flex: 1;
-      background: #070a0f;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 9px 12px;
-      color: var(--text);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.9rem;
-    }
-
-    .console-form input:focus {
-      outline: none;
-      border-color: var(--accent);
-    }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0f17">
+  <title>BlockHost — Example Dashboard</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main class="container">
-    <header>
-      <div class="brand">Block<span>Host</span></div>
-      <div id="statusBadge" class="badge">Online</div>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="#" id="brandHome"><span class="brand-icon">B</span>Block<span>Host</span></a>
+      <nav class="top-actions">
+        <a class="home-link" href="#" id="homeLink">Home</a>
+        <div class="menu-wrap">
+          <button class="my-servers" id="myServersBtn" aria-expanded="false">▦ &nbsp; My Servers <span>⌄</span></button>
+          <div class="dropdown" id="serversDropdown" hidden>
+            <div class="dropdown-title">Example servers <span>2</span></div>
+            <button class="dropdown-server" data-server="0"><span class="mini-icon">S</span><span><b>Survival SMP</b><small>Example server · Online</small></span><i class="dot online"></i></button>
+            <button class="dropdown-server" data-server="1"><span class="mini-icon purple">F</span><span><b>Friends World</b><small>Example server · Offline</small></span><i class="dot offline"></i></button>
+            <p class="dropdown-note">Demo entries only — select one to preview its panel.</p>
+          </div>
+        </div>
+        <div class="avatar">JD</div>
+      </nav>
     </header>
 
-    <section class="card">
-      <div class="top-row">
-        <div>
-          <h1 style="font-size: 1.25rem;">Survival SMP #1</h1>
-          <p class="server-meta">Paper 1.21 • example.com • 6 / 20 players</p>
+    <main id="homeView">
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow">YOUR GAME SERVER SPACE</div>
+          <h1>Make room for<br><span>your next adventure.</span></h1>
+          <p>A simple place to view and manage your game servers. This is a front-end example with fictional demo information.</p>
+          <button class="primary" id="heroServersBtn">Explore example servers <span>→</span></button>
         </div>
-        <div class="actions">
-          <button class="btn-start" onclick="sendPower('start')">Start</button>
-          <button class="btn-restart" onclick="sendPower('restart')">Restart</button>
-          <button class="btn-stop" onclick="sendPower('stop')">Stop</button>
+        <div class="hero-graphic" aria-hidden="true">
+          <div class="ring ring-a"></div><div class="ring ring-b"></div>
+          <div class="cube"><i></i><b></b><em></em></div>
+          <div class="float float-top">● &nbsp; Demo environment</div>
+          <div class="float float-bottom">▥ &nbsp; Server overview</div>
         </div>
+      </section>
+
+      <section class="overview" id="serverOverview">
+        <div class="section-head"><div><div class="eyebrow">CONTROL CENTER</div><h2>Your servers</h2><p>Example server cards — click to open the panel preview.</p></div><span class="example-tag">EXAMPLE DATA</span></div>
+        <div class="server-grid">
+          <article class="server-card">
+            <div class="card-top"><span class="game-icon">S</span><span class="status online"><i></i> Online</span></div>
+            <h3>Survival SMP</h3><p class="server-desc">Example game server · Region: Example</p>
+            <div class="metrics"><div><b>6 <small>/ 20</small></b><span>Players</span></div><div><b>24%</b><span>CPU</span></div><div><b>2.8 GB</b><span>Memory</span></div></div>
+            <button class="open-panel" data-server="0">Open control panel <span>↗</span></button>
+          </article>
+          <article class="server-card">
+            <div class="card-top"><span class="game-icon purple">F</span><span class="status offline"><i></i> Offline</span></div>
+            <h3>Friends World</h3><p class="server-desc">Example game server · Region: Example</p>
+            <div class="metrics"><div><b>0 <small>/ 10</small></b><span>Players</span></div><div><b>0%</b><span>CPU</span></div><div><b>0 GB</b><span>Memory</span></div></div>
+            <button class="open-panel" data-server="1">Open control panel <span>↗</span></button>
+          </article>
+          <article class="add-card" id="addServerBtn"><span class="plus">+</span><b>Add a server</b><small>Example button — no server is created.</small></article>
+        </div>
+      </section>
+      <footer><span>© 2026 BlockHost — Demo website</span><span>All names and server details are fictional examples.</span></footer>
+    </main>
+
+    <main id="panelView" hidden>
+      <div class="breadcrumb"><button id="backHomeBtn">← Back to dashboard</button><span>/</span><span id="crumbName">Survival SMP</span></div>
+      <div class="panel-layout">
+        <aside class="sidebar">
+          <div class="sidebar-logo">B</div><b id="sidebarName">Survival SMP</b><small>Example game server</small>
+          <div class="side-rule"></div><label>SERVER MENU</label>
+          <a class="side-link selected" href="#panelOverview">▦ &nbsp; Overview</a>
+          <a class="side-link" href="#console">⌘ &nbsp; Console</a>
+          <a class="side-link" href="#console">▤ &nbsp; Files (example)</a>
+          <a class="side-link" href="#console">♙ &nbsp; Players (example)</a>
+          <div class="sidebar-foot"><i class="dot online" id="sideDot"></i><span id="sideStatus">Demo status: Online</span></div>
+        </aside>
+        <section class="panel-content" id="panelOverview">
+          <div class="panel-title"><div><div class="eyebrow">SERVER CONTROL PANEL</div><h1 id="panelName">Survival SMP</h1><p id="panelMeta">Example software 1.0 · example.invalid · 6 / 20 players</p></div><span class="status large" id="statusBadge"><i></i> Online</span></div>
+          <div class="power-card"><div><h2>Power controls</h2><p>These controls only change the preview status.</p></div><div class="power-actions"><button class="start" id="startBtn">Start</button><button class="restart" id="restartBtn">Restart</button><button class="stop" id="stopBtn">Stop</button></div></div>
+          <div class="stat-grid">
+            <div class="stat"><div><span>CPU usage</span><b id="cpuText">24%</b></div><div class="bar"><i id="cpuBar" style="width:24%"></i></div></div>
+            <div class="stat"><div><span>Memory</span><b id="ramText">2.8 / 4.0 GB</b></div><div class="bar"><i id="ramBar" style="width:70%"></i></div></div>
+            <div class="stat"><div><span>Storage</span><b id="diskText">6.4 / 20 GB</b></div><div class="bar"><i id="diskBar" style="width:32%"></i></div></div>
+          </div>
+          <div class="console-card" id="console">
+            <div class="console-head"><div><h2>Console preview</h2><p>Fictional example output — not connected to a server.</p></div><span class="live"><i></i> DEMO</span></div>
+            <pre id="consoleLog">[12:00:01 INFO]: Example server started.
+[12:00:05 INFO]: This is sample console output.
+[12:01:12 INFO]: Welcome to the demo world!</pre>
+            <form id="consoleForm" class="console-form"><input id="cmdInput" placeholder="Type an example command..." autocomplete="off"><button type="submit">Send</button></form>
+          </div>
+          <p class="demo-warning">Demo mode: no real server, API, WebSocket, files, or commands are connected.</p>
+        </section>
       </div>
-
-      <div class="stats">
-        <div class="stat-box">
-          <div class="stat-label"><span>CPU</span><strong id="cpuText">24%</strong></div>
-          <div class="bar"><span id="cpuBar" style="width: 24%"></span></div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label"><span>Memory</span><strong id="ramText">2.8 / 4.0 GB</strong></div>
-          <div class="bar"><span id="ramBar" style="width: 70%"></span></div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label"><span>Storage</span><strong id="diskText">6.4 / 20 GB</strong></div>
-          <div class="bar"><span id="diskBar" style="width: 32%"></span></div>
-        </div>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2 style="font-size: 1rem; margin-bottom: 10px;">Live Console</h2>
-      <div id="consoleLog" class="console-log">[23:05:11 INFO]: Done (4.821s)! For help, type "help"
-[23:06:02 INFO]: PlayerOne joined the game</div>
-      <form class="console-form" onsubmit="sendCommand(event)">
-        <input id="cmdInput" type="text" placeholder="Type a server command (e.g. list, say hi)" />
-        <button class="btn-send" type="submit">Send</button>
-      </form>
-    </section>
-  </main>
-
-  <script>
-    const statusBadge = document.getElementById("statusBadge");
-    const consoleLog = document.getElementById("consoleLog");
-    const cmdInput = document.getElementById("cmdInput");
-
-    function appendLog(line) {
-      const time = new Date().toTimeString().slice(0, 8);
-      consoleLog.textContent += `\n[${time} PANEL]: ${line}`;
-      consoleLog.scrollTop = consoleLog.scrollHeight;
-    }
-
-    async function sendPower(signal) {
-      statusBadge.className = "badge " + (signal === "stop" ? "offline" : "starting");
-      statusBadge.textContent =
-        signal === "stop" ? "Offline" : signal === "restart" ? "Restarting" : "Starting";
-      appendLog(`Power action requested: ${signal}`);
-
-      // Replace with your real backend endpoint (e.g., Pelican/Pterodactyl Client API proxy):
-      // await fetch(`/api/servers/srv-1/power`, {
-      //   method: "POST",
-      //   headers: { "Content-Type": "application/json" },
-      //   body: JSON.stringify({ signal })
-      // });
-    }
-
-    async function sendCommand(event) {
-      event.preventDefault();
-      const command = cmdInput.value.trim();
-      if (!command) return;
-
-      appendLog(`> ${command}`);
-      cmdInput.value = "";
-
-      // Replace with your backend command endpoint or open WebSocket:
-      // await fetch(`/api/servers/srv-1/command`, {
-      //   method: "POST",
-      //   headers: { "Content-Type": "application/json" },
-      //   body: JSON.stringify({ command })
-      // });
-    }
-  </script>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="script.js"></script>
 </body>
 </html>

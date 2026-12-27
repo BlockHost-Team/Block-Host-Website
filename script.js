@@ -1,164 +1,24 @@
-const CONFIG = {
-  serverId: "srv-1",
-  apiBase: "/api",
-  wsUrl: `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/console`,
-  useMock: true, // Switch to false once your backend API & WebSocket are live
-  maxLogLines: 250,
-};
-
-const statusBadge = document.getElementById("statusBadge");
-const consoleLog = document.getElementById("consoleLog");
-const cmdInput = document.getElementById("cmdInput");
-
-const cpuText = document.getElementById("cpuText");
-const cpuBar = document.getElementById("cpuBar");
-const ramText = document.getElementById("ramText");
-const ramBar = document.getElementById("ramBar");
-const diskText = document.getElementById("diskText");
-const diskBar = document.getElementById("diskBar");
-
-const commandHistory = [];
-let historyIndex = -1;
-let socket = null;
-
-function setStatus(state) {
-  const map = {
-    online: { label: "Online", cls: "badge" },
-    offline: { label: "Offline", cls: "badge offline" },
-    starting: { label: "Starting", cls: "badge starting" },
-    restarting: { label: "Restarting", cls: "badge starting" },
-  };
-  const current = map[state] || map.offline;
-  statusBadge.className = current.cls;
-  statusBadge.textContent = current.label;
-}
-
-function updateStats({ cpu, ramUsed, ramTotal, diskUsed, diskTotal }) {
-  const safePercent = (used, total) =>
-    total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0;
-
-  if (typeof cpu === "number") {
-    const pct = Math.min(100, Math.max(0, Math.round(cpu)));
-    cpuText.textContent = `${pct}%`;
-    cpuBar.style.width = `${pct}%`;
-  }
-
-  if (typeof ramUsed === "number" && typeof ramTotal === "number") {
-    ramText.textContent = `${ramUsed.toFixed(1)} / ${ramTotal.toFixed(1)} GB`;
-    ramBar.style.width = `${safePercent(ramUsed, ramTotal)}%`;
-  }
-
-  if (typeof diskUsed === "number" && typeof diskTotal === "number") {
-    diskText.textContent = `${diskUsed.toFixed(1)} / ${diskTotal.toFixed(1)} GB`;
-    diskBar.style.width = `${safePercent(diskUsed, diskTotal)}%`;
-  }
-}
-
-function appendLog(line, source = "PANEL") {
-  const time = new Date().toTimeString().slice(0, 8);
-  const formatted = source ? `[${time} ${source}]: ${line}` : line;
-  const lines = consoleLog.textContent ? consoleLog.textContent.split("\n") : [];
-
-  lines.push(formatted);
-  if (lines.length > CONFIG.maxLogLines) {
-    lines.splice(0, lines.length - CONFIG.maxLogLines);
-  }
-
-  consoleLog.textContent = lines.join("\n");
-  consoleLog.scrollTop = consoleLog.scrollHeight;
-}
-
-async function sendPower(signal) {
-  if (signal === "stop") setStatus("offline");
-  else if (signal === "restart") setStatus("restarting");
-  else setStatus("starting");
-
-  appendLog(`Power action requested: ${signal}`);
-
-  if (CONFIG.useMock) {
-    setTimeout(() => {
-      if (signal === "stop") {
-        updateStats({ cpu: 0, ramUsed: 0, ramTotal: 4.0 });
-        appendLog("Server stopped.", "INFO");
-      } else {
-        setStatus("online");
-        updateStats({ cpu: 28, ramUsed: 2.9, ramTotal: 4.0 });
-        appendLog("Done! Server is online.", "INFO");
-      }
-    }, 1200);
-    return;
-  }
-
-  try {
-    const res = await fetch(`${CONFIG.apiBase}/servers/${CONFIG.serverId}/power`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ signal }),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  } catch (err) {
-    appendLog(`Power request failed: ${err.message}`, "ERROR");
-  }
-}
-
-async function sendCommand(event) {
-  event.preventDefault();
-  const command = cmdInput.value.trim();
-  if (!command) return;
-
-  commandHistory.unshift(command);
-  historyIndex = -1;
-  appendLog(`> ${command}`, "");
-  cmdInput.value = "";
-
-  if (CONFIG.useMock) {
-    appendLog(`Executed "${command}" (mock mode)`);
-    return;
-  }
-
-  try {
-    const res = await fetch(`${CONFIG.apiBase}/servers/${CONFIG.serverId}/command`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ command }),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  } catch (err) {
-    appendLog(`Command failed: ${err.message}`, "ERROR");
-  }
-}
-
-function connectConsoleStream() {
-  if (CONFIG.useMock) return;
-
-  socket = new WebSocket(`${CONFIG.wsUrl}?serverId=${encodeURIComponent(CONFIG.serverId)}`);
-
-  socket.onmessage = (event) => {
-    try {
-      const payload = JSON.parse(event.data);
-      if (payload.type === "log") appendLog(payload.line, "");
-      if (payload.type === "status") setStatus(payload.state);
-      if (payload.type === "stats") updateStats(payload);
-    } catch {
-      appendLog(event.data, "");
-    }
-  };
-
-  socket.onclose = () => {
-    setTimeout(connectConsoleStream, 3000);
-  };
-}
-
-cmdInput.addEventListener("keydown", (event) => {
-  if (event.key === "ArrowUp" && commandHistory.length > 0) {
-    event.preventDefault();
-    historyIndex = Math.min(historyIndex + 1, commandHistory.length - 1);
-    cmdInput.value = commandHistory[historyIndex];
-  } else if (event.key === "ArrowDown") {
-    event.preventDefault();
-    historyIndex = Math.max(historyIndex - 1, -1);
-    cmdInput.value = historyIndex === -1 ? "" : commandHistory[historyIndex];
-  }
-});
-
-connectConsoleStream();
+// Front-end demo only. All data is fictional; no backend or real server connection.
+const demoServers = [
+  {name:"Survival SMP", meta:"Example software 1.0 · example.invalid · 6 / 20 players", status:"online", cpu:24, ram:"2.8 / 4.0 GB", ramPct:70, disk:"6.4 / 20 GB", diskPct:32},
+  {name:"Friends World", meta:"Example software 1.0 · example.invalid · 0 / 10 players", status:"offline", cpu:0, ram:"0.0 / 4.0 GB", ramPct:0, disk:"1.2 / 20 GB", diskPct:6}
+];
+const homeView=document.getElementById("homeView"), panelView=document.getElementById("panelView");
+const dropdown=document.getElementById("serversDropdown"), menuBtn=document.getElementById("myServersBtn");
+let currentServer=0, toastTimer;
+function notify(message){const t=document.getElementById("toast");t.textContent=message;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),2300)}
+function showHome(){panelView.hidden=true;homeView.hidden=false;dropdown.hidden=true;menuBtn.setAttribute("aria-expanded","false");window.scrollTo({top:0,behavior:"smooth"})}
+function showPanel(index){currentServer=index;const s=demoServers[index];homeView.hidden=true;panelView.hidden=false;dropdown.hidden=true;menuBtn.setAttribute("aria-expanded","false");document.getElementById("crumbName").textContent=s.name;document.getElementById("sidebarName").textContent=s.name;document.getElementById("panelName").textContent=s.name;document.getElementById("panelMeta").textContent=s.meta;document.getElementById("cpuText").textContent=s.cpu+"%";document.getElementById("cpuBar").style.width=s.cpu+"%";document.getElementById("ramText").textContent=s.ram;document.getElementById("ramBar").style.width=s.ramPct+"%";document.getElementById("diskText").textContent=s.disk;document.getElementById("diskBar").style.width=s.diskPct+"%";setStatus(s.status);document.getElementById("consoleLog").textContent=`[12:00:01 INFO]: Welcome to the ${s.name} demo panel.\\n[12:00:05 INFO]: Example console output only.\\n[12:01:12 INFO]: No real server connection is active.`;window.scrollTo({top:0,behavior:"smooth"})}
+function setStatus(status){const badge=document.getElementById("statusBadge");badge.className="status large"+(status==="offline"?" offline":"");badge.innerHTML=`<i></i> ${status==="online"?"Online":status==="starting"?"Starting":"Offline"}`;document.getElementById("sideStatus").textContent="Demo status: "+status;document.getElementById("sideDot").className="dot "+(status==="offline"?"offline":"online")}
+menuBtn.addEventListener("click",()=>{dropdown.hidden=!dropdown.hidden;menuBtn.setAttribute("aria-expanded",String(!dropdown.hidden))});
+document.addEventListener("click",e=>{if(!e.target.closest(".menu-wrap")){dropdown.hidden=true;menuBtn.setAttribute("aria-expanded","false")}});
+document.querySelectorAll("[data-server]").forEach(b=>b.addEventListener("click",()=>showPanel(Number(b.dataset.server))));
+document.getElementById("backHomeBtn").addEventListener("click",showHome);
+document.getElementById("brandHome").addEventListener("click",e=>{e.preventDefault();showHome()});
+document.getElementById("homeLink").addEventListener("click",e=>{e.preventDefault();showHome()});
+document.getElementById("heroServersBtn").addEventListener("click",()=>document.getElementById("serverOverview").scrollIntoView({behavior:"smooth"}));
+document.getElementById("addServerBtn").addEventListener("click",()=>notify("Example only — server creation is not connected."));
+document.getElementById("startBtn").addEventListener("click",()=>{setStatus("starting");notify("Demo preview: starting…");setTimeout(()=>setStatus("online"),850)});
+document.getElementById("restartBtn").addEventListener("click",()=>{setStatus("starting");notify("Demo preview: restarting…");setTimeout(()=>setStatus("online"),1000)});
+document.getElementById("stopBtn").addEventListener("click",()=>{setStatus("offline");notify("Demo preview: server stopped.")});
+document.getElementById("consoleForm").addEventListener("submit",e=>{e.preventDefault();const input=document.getElementById("cmdInput");const command=input.value.trim();if(!command)return;const log=document.getElementById("consoleLog");log.textContent+=`\\n> ${command}\\n[DEMO] Command displayed only — not executed.`;log.scrollTop=log.scrollHeight;input.value=""});

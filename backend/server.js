@@ -1,20 +1,25 @@
-
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 
+const auth = require("./auth");
 const nodeManager = require("./nodeManager");
+const {
+    registerOwnership,
+    ownsServer
+} = require("./serverAccess");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-const allowedOrigins = (
-    process.env.ALLOWED_ORIGINS || ""
-).split(",").map(origin => origin.trim()).filter(Boolean);
-
-app.disable("x-powered-by");
 app.use(helmet());
+app.use(express.json({ limit: "20kb" }));
+
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
+    .split(",")
+    .map(origin => origin.trim())
+    .filter(Boolean);
 
 app.use(cors({
     origin(origin, callback) {
@@ -26,14 +31,19 @@ app.use(cors({
     }
 }));
 
-app.use(express.json({ limit: "10kb" }));
-
-app.use(rateLimit({
+const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 100
-}));
+    limit: 100,
+    standardHeaders: true,
+    legacyHeaders: false
+});
 
-// API health
+app.use("/api", apiLimiter);
+
+// AUTHENTICATION
+app.use("/api/auth", auth.router);
+
+// HEALTH
 app.get("/api/health", (req, res) => {
     res.json({
         status: "online",
@@ -41,109 +51,168 @@ app.get("/api/health", (req, res) => {
     });
 });
 
-// Node health
-app.get("/api/node/health", async (req, res) => {
+// NODE STATUS — authenticated users only
+app.get("/api/node/health", auth.authenticate, async (req, res) => {
     try {
         res.json(await nodeManager.getNodeHealth());
     } catch (error) {
-        res.status(503).json({
-            error: "Node unavailable"
-        });
+        res.status(503).json({ error: "Node unavailable" });
     }
 });
 
-// Node hardware metrics
-app.get("/api/node/metrics", async (req, res) => {
+app.get("/api/node/metrics", auth.authenticate, async (req, res) => {
     try {
         res.json(await nodeManager.getNodeMetrics());
     } catch (error) {
-        res.status(503).json({
-            error: "Unable to retrieve node metrics"
-        });
+        res.status(503).json({ error: "Node unavailable" });
     }
 });
 
-// List servers
-app.get("/api/servers", async (req, res) => {
+// USER DASHBOARD
+app.get("/api/dashboard", auth.authenticate, async (req, res) => {
     try {
-        res.json(await nodeManager.getServers());
+        const servers = await nodeManager.getServers();
+
+        const ownedServers = servers.filter(server =>
+            ownsServer(server.id, req.user.id)
+        );
+
+        res.json({ servers: ownedServers });
     } catch (error) {
-        res.status(503).json({
-            error: "Unable to retrieve servers"
-        });
+        console.error("Dashboard error:", error);
+        res.status(500).json({ error: "Could not load dashboard" });
     }
 });
 
-// Create server
-app.post("/api/servers", async (req, res) => {
+// CREATE SERVER
+app.post("/api/servers", auth.authenticate, async (req, res) => {
     try {
         const { name, memoryMb, eulaAccepted } = req.body;
 
         if (typeof name !== "string" ||
-            !Number.isInteger(memoryMb) ||
-            eulaAccepted !== true) {
+            !/^[a-zA-Z0-9_-]{3,24}$/.test(name)) {
             return res.status(400).json({
-                error: "Invalid server configuration"
+                error: "Server name must be 3–24 letters, numbers, _ or -"
+            });
+        }
+
+        if (!Number.isInteger(memoryMb) ||
+            memoryMb < 1024 ||
+            memoryMb > 4096) {
+            return res.status(400).json({
+                error: "Invalid memory allocation"
+            });
+        }
+
+        if (eulaAccepted !== true) {
+            return res.status(400).json({
+                error: "Minecraft EULA acceptance is required"
             });
         }
 
         const result = await nodeManager.createServer(
             name,
             memoryMb,
-            eulaAccepted
+            true
         );
 
-        res.status(201).json(result);
+        const server = result.server || result;
 
+        if (!server.id) {
+            throw new Error("Node did not return a server ID");
+        }
+
+        registerOwnership(server.id, req.user.id);
+
+        res.status(201).json({ server });
     } catch (error) {
-        res.status(400).json({
-            error: error.message
+        console.error("Create server error:", error);
+        res.status(500).json({
+            error: error.message || "Could not create server"
         });
     }
 });
 
-// Start server
-app.post("/api/servers/:id/start", async (req, res) => {
+// OWNERSHIP CHECK
+async function checkOwnership(req, res, next) {
     try {
-        res.json(await nodeManager.startServer(req.params.id));
+        const serverId = req.params.id;
+
+        if (!ownsServer(serverId, req.user.id)) {
+            return res.status(404).json({
+                error: "Server not found"
+            });
+        }
+
+        next();
     } catch (error) {
-        res.status(400).json({
-            error: error.message
+        res.status(500).json({
+            error: "Ownership check failed"
         });
     }
+}
+
+// START SERVER
+app.post(
+    "/api/servers/:id/start",
+    auth.authenticate,
+    checkOwnership,
+    async (req, res) => {
+        try {
+            const result = await nodeManager.startServer(req.params.id);
+            res.json(result);
+        } catch (error) {
+            res.status(500).json({
+                error: "Could not start server"
+            });
+        }
+    }
+);
+
+// STOP SERVER
+app.post(
+    "/api/servers/:id/stop",
+    auth.authenticate,
+    checkOwnership,
+    async (req, res) => {
+        try {
+            const result = await nodeManager.stopServer(req.params.id);
+            res.json(result);
+        } catch (error) {
+            res.status(500).json({
+                error: "Could not stop server"
+            });
+        }
+    }
+);
+
+// SERVER LOGS
+app.get(
+    "/api/dashboard/servers/:id/logs",
+    auth.authenticate,
+    checkOwnership,
+    async (req, res) => {
+        try {
+            const logs = await nodeManager.getServerLogs(req.params.id);
+            res.json(logs);
+        } catch (error) {
+            res.status(500).json({
+                error: "Could not retrieve logs"
+            });
+        }
+    }
+);
+
+// UNKNOWN ROUTE
+app.use((req, res) => {
+    res.status(404).json({
+        error: "API endpoint not found"
+    });
 });
 
-// Stop server
-app.post("/api/servers/:id/stop", async (req, res) => {
-    try {
-        res.json(await nodeManager.stopServer(req.params.id));
-    } catch (error) {
-        res.status(400).json({
-            error: error.message
-        });
-    }
-});
-
-// Server logs
-app.get("/api/servers/:id/logs", async (req, res) => {
-    try {
-        res.json(await nodeManager.getServerLogs(req.params.id));
-    } catch (error) {
-        res.status(400).json({
-            error: error.message
-        });
-    }
-});
-
-// Error handling
-app.use((err, req, res, next) => {
-    if (err.message === "Origin not allowed") {
-        return res.status(403).json({
-            error: "Origin not allowed"
-        });
-    }
-
-    console.error(err);
+// ERROR HANDLER
+app.use((error, req, res, next) => {
+    console.error("API error:", error.message);
 
     res.status(500).json({
         error: "Internal server error"

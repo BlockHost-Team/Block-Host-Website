@@ -1,24 +1,583 @@
-// Front-end demo only. All data is fictional; no backend or real server connection.
-const demoServers = [
-  {name:"Survival SMP", meta:"Example software 1.0 · example.invalid · 6 / 20 players", status:"online", cpu:24, ram:"2.8 / 4.0 GB", ramPct:70, disk:"6.4 / 20 GB", diskPct:32},
-  {name:"Friends World", meta:"Example software 1.0 · example.invalid · 0 / 10 players", status:"offline", cpu:0, ram:"0.0 / 4.0 GB", ramPct:0, disk:"1.2 / 20 GB", diskPct:6}
-];
-const homeView=document.getElementById("homeView"), panelView=document.getElementById("panelView");
-const dropdown=document.getElementById("serversDropdown"), menuBtn=document.getElementById("myServersBtn");
-let currentServer=0, toastTimer;
-function notify(message){const t=document.getElementById("toast");t.textContent=message;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),2300)}
-function showHome(){panelView.hidden=true;homeView.hidden=false;dropdown.hidden=true;menuBtn.setAttribute("aria-expanded","false");window.scrollTo({top:0,behavior:"smooth"})}
-function showPanel(index){currentServer=index;const s=demoServers[index];homeView.hidden=true;panelView.hidden=false;dropdown.hidden=true;menuBtn.setAttribute("aria-expanded","false");document.getElementById("crumbName").textContent=s.name;document.getElementById("sidebarName").textContent=s.name;document.getElementById("panelName").textContent=s.name;document.getElementById("panelMeta").textContent=s.meta;document.getElementById("cpuText").textContent=s.cpu+"%";document.getElementById("cpuBar").style.width=s.cpu+"%";document.getElementById("ramText").textContent=s.ram;document.getElementById("ramBar").style.width=s.ramPct+"%";document.getElementById("diskText").textContent=s.disk;document.getElementById("diskBar").style.width=s.diskPct+"%";setStatus(s.status);document.getElementById("consoleLog").textContent=`[12:00:01 INFO]: Welcome to the ${s.name} demo panel.\\n[12:00:05 INFO]: Example console output only.\\n[12:01:12 INFO]: No real server connection is active.`;window.scrollTo({top:0,behavior:"smooth"})}
-function setStatus(status){const badge=document.getElementById("statusBadge");badge.className="status large"+(status==="offline"?" offline":"");badge.innerHTML=`<i></i> ${status==="online"?"Online":status==="starting"?"Starting":"Offline"}`;document.getElementById("sideStatus").textContent="Demo status: "+status;document.getElementById("sideDot").className="dot "+(status==="offline"?"offline":"online")}
-menuBtn.addEventListener("click",()=>{dropdown.hidden=!dropdown.hidden;menuBtn.setAttribute("aria-expanded",String(!dropdown.hidden))});
-document.addEventListener("click",e=>{if(!e.target.closest(".menu-wrap")){dropdown.hidden=true;menuBtn.setAttribute("aria-expanded","false")}});
-document.querySelectorAll("[data-server]").forEach(b=>b.addEventListener("click",()=>showPanel(Number(b.dataset.server))));
-document.getElementById("backHomeBtn").addEventListener("click",showHome);
-document.getElementById("brandHome").addEventListener("click",e=>{e.preventDefault();showHome()});
-document.getElementById("homeLink").addEventListener("click",e=>{e.preventDefault();showHome()});
-document.getElementById("heroServersBtn").addEventListener("click",()=>document.getElementById("serverOverview").scrollIntoView({behavior:"smooth"}));
-document.getElementById("addServerBtn").addEventListener("click",()=>notify("Example only — server creation is not connected."));
-document.getElementById("startBtn").addEventListener("click",()=>{setStatus("starting");notify("Demo preview: starting…");setTimeout(()=>setStatus("online"),850)});
-document.getElementById("restartBtn").addEventListener("click",()=>{setStatus("starting");notify("Demo preview: restarting…");setTimeout(()=>setStatus("online"),1000)});
-document.getElementById("stopBtn").addEventListener("click",()=>{setStatus("offline");notify("Demo preview: server stopped.")});
-document.getElementById("consoleForm").addEventListener("submit",e=>{e.preventDefault();const input=document.getElementById("cmdInput");const command=input.value.trim();if(!command)return;const log=document.getElementById("consoleLog");log.textContent+=`\\n> ${command}\\n[DEMO] Command displayed only — not executed.`;log.scrollTop=log.scrollHeight;input.value=""});
+
+"use strict";
+
+// ==========================================
+// BLOCKHOST - FRONTEND CONTROLLER
+// ==========================================
+
+const $ = (id) => document.getElementById(id);
+
+const state = {
+    user: null,
+    servers: [],
+    selectedServer: null,
+    authMode: "login",
+    busy: false
+};
+
+// ==========================================
+// UI HELPERS
+// ==========================================
+
+function showToast(message) {
+    const toast = $("toast");
+    if (!toast) return;
+
+    toast.textContent = message;
+    toast.classList.add("show");
+
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(() => {
+        toast.classList.remove("show");
+    }, 3000);
+}
+
+function showView(view) {
+    $("homeView").hidden = view !== "home";
+    $("panelView").hidden = view !== "panel";
+    $("authView").hidden = view !== "auth";
+}
+
+function setMessage(id, message) {
+    const element = $(id);
+    if (element) element.textContent = message;
+}
+
+function setBusy(value) {
+    state.busy = value;
+
+    document.querySelectorAll(
+        "button[type='submit'], .power-actions button"
+    ).forEach(button => {
+        button.disabled = value;
+    });
+}
+
+function formatMemory(value) {
+    if (value === undefined || value === null) return "--";
+
+    const gb = Number(value) / 1024;
+    return gb >= 1
+        ? `${gb.toFixed(1)} GB`
+        : `${value} MB`;
+}
+
+function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+    })[char]);
+}
+
+// ==========================================
+// NAVIGATION
+// ==========================================
+
+function openHome() {
+    showView("home");
+    closeDropdown();
+}
+
+function openAuth(mode = "login") {
+    state.authMode = mode;
+
+    $("authTitle").textContent =
+        mode === "login" ? "Login" : "Create account";
+
+    $("authSubmit").textContent =
+        mode === "login" ? "Login" : "Register";
+
+    $("switchAuthBtn").textContent =
+        mode === "login"
+            ? "Create an account"
+            : "Already have an account? Login";
+
+    $("passwordInput").autocomplete =
+        mode === "login" ? "current-password" : "new-password";
+
+    setMessage("authMessage", "");
+    $("authForm").reset();
+
+    showView("auth");
+}
+
+function openPanel(server) {
+    if (!server) return;
+
+    state.selectedServer = server;
+
+    $("crumbName").textContent = server.name;
+    $("sidebarName").textContent = server.name;
+    $("panelName").textContent = server.name;
+
+    $("panelMeta").textContent =
+        `Server ID: ${server.id}`;
+
+    updateServerStatus(server);
+
+    showView("panel");
+    refreshLogs();
+}
+
+function closeDropdown() {
+    $("serversDropdown").hidden = true;
+    $("myServersBtn").setAttribute("aria-expanded", "false");
+}
+
+// ==========================================
+// AUTHENTICATION
+// ==========================================
+
+async function handleAuth(event) {
+    event.preventDefault();
+
+    if (state.busy) return;
+
+    const username = $("usernameInput").value.trim();
+    const password = $("passwordInput").value;
+
+    setBusy(true);
+    setMessage("authMessage", "Please wait...");
+
+    try {
+        if (state.authMode === "login") {
+            const user = await BlockHostAPI.login(username, password);
+            state.user = user;
+
+            showToast("Login successful!");
+            await loadDashboard();
+        } else {
+            await BlockHostAPI.register(username, password);
+
+            showToast("Account created. Please log in.");
+            openAuth("login");
+            setMessage("authMessage", "Registration successful. Log in now.");
+        }
+    } catch (error) {
+        setMessage("authMessage", error.message);
+    } finally {
+        setBusy(false);
+    }
+}
+
+async function logout() {
+    try {
+        await BlockHostAPI.logout();
+    } catch (error) {
+        console.error("Logout error:", error);
+    }
+
+    state.user = null;
+    state.servers = [];
+    state.selectedServer = null;
+
+    updateAccountUI();
+    renderServers();
+
+    showToast("Logged out.");
+    openHome();
+}
+
+function updateAccountUI() {
+    const loggedIn = Boolean(state.user);
+
+    $("loginOpenBtn").hidden = loggedIn;
+    $("registerOpenBtn").hidden = loggedIn;
+    $("logoutBtn").hidden = !loggedIn;
+    $("serverMenu").hidden = !loggedIn;
+
+    $("avatar").textContent = loggedIn
+        ? state.user.username.slice(0, 2).toUpperCase()
+        : "?";
+
+    $("serverSubtitle").textContent = loggedIn
+        ? "Manage your game servers."
+        : "Log in to view your servers.";
+}
+
+// ==========================================
+// DASHBOARD
+// ==========================================
+
+async function loadDashboard() {
+    if (!state.user) {
+        openAuth("login");
+        return;
+    }
+
+    setMessage("serverSubtitle", "Loading servers...");
+
+    try {
+        const result = await BlockHostAPI.dashboard();
+
+        state.servers = Array.isArray(result.servers)
+            ? result.servers
+            : [];
+
+        $("connectionTag").textContent = "CONNECTED";
+        $("connectionTag").classList.add("connected");
+
+        renderServers();
+        updateAccountUI();
+        openHome();
+    } catch (error) {
+        $("connectionTag").textContent = "CONNECTION ERROR";
+        showToast(error.message);
+    }
+}
+
+// ==========================================
+// SERVER RENDERING
+// ==========================================
+
+function getServerStatus(server) {
+    return server.status === "online" ||
+        server.status === "running";
+}
+
+function renderServers() {
+    const grid = $("serverGrid");
+    const dropdown = $("dropdownServers");
+
+    grid.innerHTML = "";
+    dropdown.innerHTML = "";
+
+    if (!state.user) {
+        grid.innerHTML = `
+            <article class="add-card" id="loginCard">
+                <span class="plus">+</span>
+                <b>Login to BlockHost</b>
+                <small>Sign in to access your servers.</small>
+            </article>
+        `;
+
+        $("loginCard").addEventListener("click", () => openAuth("login"));
+        $("connectionTag").textContent = "NOT CONNECTED";
+        return;
+    }
+
+    if (state.servers.length === 0) {
+        grid.innerHTML = `
+            <article class="add-card" id="addServerBtn">
+                <span class="plus">+</span>
+                <b>Add a server</b>
+                <small>Create your first server.</small>
+            </article>
+        `;
+
+        $("addServerBtn").addEventListener("click", openCreateDialog);
+    } else {
+        state.servers.forEach((server, index) => {
+            const online = getServerStatus(server);
+
+            const card = document.createElement("article");
+            card.className = "server-card";
+
+            card.innerHTML = `
+                <div class="card-top">
+                    <span class="game-icon">${escapeHTML(
+                        server.name.charAt(0).toUpperCase()
+                    )}</span>
+                    <span class="status ${online ? "online" : "offline"}">
+                        <i></i> ${online ? "Online" : "Offline"}
+                    </span>
+                </div>
+
+                <h3>${escapeHTML(server.name)}</h3>
+                <p class="server-desc">
+                    Minecraft server · Fabric 1.20.1
+                </p>
+
+                <div class="metrics">
+                    <div>
+                        <b>${formatMemory(server.memoryMb)}</b>
+                        <span>Memory</span>
+                    </div>
+                    <div>
+                        <b>${online ? "Running" : "Stopped"}</b>
+                        <span>Status</span>
+                    </div>
+                    <div>
+                        <b>${index + 1}</b>
+                        <span>Server</span>
+                    </div>
+                </div>
+
+                <button class="open-panel">
+                    Open control panel <span>↗</span>
+                </button>
+            `;
+
+            card.querySelector("button").addEventListener("click", () => {
+                openPanel(server);
+            });
+
+            grid.appendChild(card);
+
+            const dropdownButton = document.createElement("button");
+            dropdownButton.className = "dropdown-server";
+
+            dropdownButton.innerHTML = `
+                <span class="mini-icon">
+                    ${escapeHTML(server.name.charAt(0).toUpperCase())}
+                </span>
+                <span>
+                    <b>${escapeHTML(server.name)}</b>
+                    <small>${online ? "Online" : "Offline"}</small>
+                </span>
+                <i class="dot ${online ? "online" : "offline"}"></i>
+            `;
+
+            dropdownButton.addEventListener("click", () => {
+                openPanel(server);
+                closeDropdown();
+            });
+
+            dropdown.appendChild(dropdownButton);
+        });
+
+        const addCard = document.createElement("article");
+        addCard.className = "add-card";
+        addCard.id = "addServerBtn";
+        addCard.innerHTML = `
+            <span class="plus">+</span>
+            <b>Add a server</b>
+            <small>Create another server.</small>
+        `;
+
+        addCard.addEventListener("click", openCreateDialog);
+        grid.appendChild(addCard);
+    }
+
+    if (state.servers.length === 0) {
+        dropdown.innerHTML = "<p>No servers yet.</p>";
+    }
+}
+
+// ==========================================
+// SERVER STATUS
+// ==========================================
+
+function updateServerStatus(server) {
+    const online = getServerStatus(server);
+
+    const badge = $("statusBadge");
+
+    badge.className = `status large ${online ? "online" : "offline"}`;
+    badge.innerHTML = `
+        <i></i> ${online ? "Online" : "Offline"}
+    `;
+
+    $("sideDot").className =
+        `dot ${online ? "online" : "offline"}`;
+
+    $("sideStatus").textContent =
+        online ? "Online" : "Offline";
+
+    $("cpuText").textContent = "--";
+    $("ramText").textContent = formatMemory(server.memoryMb);
+    $("diskText").textContent = "--";
+
+    $("cpuBar").style.width = "0%";
+    $("ramBar").style.width = "0%";
+    $("diskBar").style.width = "0%";
+}
+
+// ==========================================
+// SERVER POWER CONTROLS
+// ==========================================
+
+async function performPowerAction(action) {
+    const server = state.selectedServer;
+
+    if (!server || state.busy) return;
+
+    setBusy(true);
+    setMessage("panelMessage", `${action} request in progress...`);
+
+    try {
+        if (action === "start") {
+            await BlockHostAPI.startServer(server.id);
+        }
+
+        if (action === "stop") {
+            await BlockHostAPI.stopServer(server.id);
+        }
+
+        showToast(`Server ${action} request sent.`);
+
+        await loadDashboard();
+
+        const updated = state.servers.find(
+            item => item.id === server.id
+        );
+
+        if (updated) {
+            openPanel(updated);
+        }
+    } catch (error) {
+        setMessage("panelMessage", error.message);
+        showToast(error.message);
+    } finally {
+        setBusy(false);
+    }
+}
+
+// ==========================================
+// SERVER LOGS
+// ==========================================
+
+async function refreshLogs() {
+    const server = state.selectedServer;
+
+    if (!server) return;
+
+    $("consoleLog").textContent = "Loading logs...";
+
+    try {
+        const result = await BlockHostAPI.serverLogs(server.id);
+
+        const logs = result.logs;
+
+        $("consoleLog").textContent =
+            Array.isArray(logs)
+                ? logs.join("\n")
+                : String(logs ?? "No logs available.");
+    } catch (error) {
+        $("consoleLog").textContent =
+            `Unable to load logs: ${error.message}`;
+    }
+}
+
+// ==========================================
+// CREATE SERVER
+// ==========================================
+
+function openCreateDialog() {
+    if (!state.user) {
+        openAuth("login");
+        return;
+    }
+
+    $("createServerDialog").hidden = false;
+    $("createServerForm").reset();
+    setMessage("createMessage", "");
+}
+
+function closeCreateDialog() {
+    $("createServerDialog").hidden = true;
+}
+
+async function createServer(event) {
+    event.preventDefault();
+
+    if (state.busy) return;
+
+    const name = $("newServerName").value.trim();
+    const memoryMb = Number($("newServerMemory").value);
+    const eulaAccepted = $("eulaAccepted").checked;
+
+    if (!name || !Number.isInteger(memoryMb)) {
+        setMessage("createMessage", "Enter valid server details.");
+        return;
+    }
+
+    if (!eulaAccepted) {
+        setMessage("createMessage", "You must accept the EULA.");
+        return;
+    }
+
+    setBusy(true);
+    setMessage("createMessage", "Creating server...");
+
+    try {
+        await BlockHostAPI.createServer(
+            name,
+            memoryMb,
+            eulaAccepted
+        );
+
+        closeCreateDialog();
+        showToast("Server created successfully.");
+
+        await loadDashboard();
+    } catch (error) {
+        setMessage("createMessage", error.message);
+    } finally {
+        setBusy(false);
+    }
+}
+
+// ==========================================
+// EVENT LISTENERS
+// ==========================================
+
+$("authForm").addEventListener("submit", handleAuth);
+
+$("switchAuthBtn").addEventListener("click", () => {
+    openAuth(
+        state.authMode === "login" ? "register" : "login"
+    );
+});
+
+$("loginOpenBtn").addEventListener("click", () => openAuth("login"));
+$("registerOpenBtn").addEventListener("click", () => openAuth("register"));
+$("logoutBtn").addEventListener("click", logout);
+
+$("brandHome").addEventListener("click", event => {
+    event.preventDefault();
+    openHome();
+});
+
+$("homeLink").addEventListener("click", event => {
+    event.preventDefault();
+    openHome();
+});
+
+$("heroServersBtn").addEventListener("click", () => {
+    $("serverOverview").scrollIntoView({ behavior: "smooth" });
+});
+
+$("backHomeBtn").addEventListener("click", openHome);
+
+$("myServersBtn").addEventListener("click", () => {
+    const dropdown = $("serversDropdown");
+    dropdown.hidden = !dropdown.hidden;
+
+    $("myServersBtn").setAttribute(
+        "aria-expanded",
+        String(!dropdown.hidden)
+    );
+});
+
+$("startBtn").addEventListener("click", () => {
+    performPowerAction("start");
+});
+
+$("stopBtn").addEventListener("click", () => {
+    performPowerAction("stop");
+});
+
+$("refreshLogsBtn").addEventListener("click", refreshLogs);
+
+$("createServerForm").addEventListener("submit", createServer);
+
+$("cancelCreateBtn").addEventListener("click", closeCreateDialog);
+
+// ==========================================
+// INITIALIZATION
+// ==========================================
+
+function initialize() {
+    updateAccountUI();
+    renderServers();
+    openHome();
+
+    console.log("BlockHost frontend initialized.");
+    console.log("API wrapper:", typeof BlockHostAPI);
+}
+
+initialize();

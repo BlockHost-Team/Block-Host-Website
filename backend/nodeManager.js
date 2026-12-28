@@ -1,14 +1,14 @@
 
-const crypto = require("crypto");
-
 const NODE_URL = process.env.BLOCKHOST_NODE_URL;
 const NODE_TOKEN = process.env.NODE_AGENT_TOKEN;
 
-if (!NODE_URL || !NODE_TOKEN) {
-    throw new Error("Missing BlockHost node configuration");
-}
+const nodeAvailable = Boolean(NODE_URL && NODE_TOKEN);
 
 async function nodeRequest(endpoint, method = "GET", body = null) {
+    if (!nodeAvailable) {
+        throw new Error("No Minecraft node is configured yet.");
+    }
+
     const response = await fetch(`${NODE_URL}${endpoint}`, {
         method,
         headers: {
@@ -69,6 +69,7 @@ async function getServerLogs(id) {
 }
 
 module.exports = {
+    nodeAvailable,
     getNodeHealth,
     getNodeMetrics,
     getServers,

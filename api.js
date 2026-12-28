@@ -1,6 +1,6 @@
 
 const BlockHostAPI = (() => {
-    const API_URL = "https://YOUR-BACKEND-URL";
+    const API_URL = "https://blockhost-api.onrender.com";
 
     let sessionToken = null;
 

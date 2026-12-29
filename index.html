@@ -19,6 +19,7 @@
       padding: 20px;
       background: rgba(0, 0, 0, .78);
       backdrop-filter: blur(5px);
+      overflow-y: auto;
     }
 
     #createServerDialog[hidden] {
@@ -26,7 +27,9 @@
     }
 
     #createServerForm {
-      width: min(100%, 440px);
+      width: min(100%, 560px);
+      max-height: 90vh;
+      overflow-y: auto;
       display: grid;
       gap: 13px;
       padding: 25px;
@@ -40,7 +43,8 @@
       font-size: 22px;
     }
 
-    #createServerForm > input:not([type="checkbox"]) {
+    #createServerForm > input:not([type="checkbox"]),
+    #createServerForm > select {
       width: 100%;
       padding: 12px;
       color: #e7edf7;
@@ -56,10 +60,16 @@
       border: 0;
       border-radius: 7px;
       font-weight: 700;
+      cursor: pointer;
     }
 
     #createServerForm button[type="button"] {
       background: #26364d;
+    }
+
+    #createServerForm button:disabled {
+      opacity: .5;
+      cursor: not-allowed;
     }
 
     .demo-notice {
@@ -106,6 +116,82 @@
       gap: 8px;
       color: #b8c5d8;
       font-size: 12px;
+    }
+
+    .plan-selection {
+      display: grid;
+      gap: 10px;
+    }
+
+    .plan-selection-title {
+      color: #e7edf7;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .plan-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+    }
+
+    .plan-option {
+      display: grid;
+      gap: 8px;
+      padding: 14px;
+      text-align: left;
+      color: #e7edf7;
+      background: #0b111c !important;
+      border: 1px solid #2b3b54 !important;
+      border-radius: 9px !important;
+      cursor: pointer;
+    }
+
+    .plan-option.selected {
+      border-color: #4789fa !important;
+      box-shadow: 0 0 0 1px #4789fa;
+      background: #14233a !important;
+    }
+
+    .plan-option strong {
+      font-size: 15px;
+    }
+
+    .plan-option .plan-price {
+      color: #8db7ff;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .plan-option small {
+      color: #aab8ca;
+      line-height: 1.5;
+    }
+
+    .plan-option .plan-demo {
+      color: #f5d69a;
+      font-size: 9px;
+      letter-spacing: .7px;
+    }
+
+    .plan-empty,
+    .plan-loading {
+      padding: 14px;
+      color: #aab8ca;
+      background: #0b111c;
+      border: 1px solid #2b3b54;
+      border-radius: 8px;
+      font-size: 12px;
+    }
+
+    .selected-plan-info {
+      padding: 12px;
+      color: #c9d8ed;
+      background: #101e31;
+      border: 1px solid #2c4a70;
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.6;
     }
   </style>
 </head>
@@ -261,7 +347,7 @@
         <div class="power-card">
           <div>
             <h2>Power controls</h2>
-            <p>Manage your Minecraft server.</p>
+            <p>Manage your game server.</p>
           </div>
           <div class="power-actions">
             <button class="start" id="startBtn">Start</button>
@@ -443,6 +529,7 @@
 
 <div class="toast" id="toast" role="status"></div>
 
+<!-- CREATE DEMO SERVER -->
 <div id="createServerDialog" hidden>
   <form id="createServerForm">
     <h2>Create a server <span class="demo-label">DEMO</span></h2>
@@ -451,21 +538,39 @@
       <strong>Demo mode — no real server will be created.</strong><br>
       This is a preview only. You will not be charged.
       No payment is taken, no hosting resources are reserved,
-      and no Minecraft server is provisioned.
+      and no Minecraft or Rust server is provisioned.
     </div>
 
+    <label for="newServerGame">Choose your game</label>
+    <select id="newServerGame" required>
+      <option value="minecraft">Minecraft</option>
+      <option value="rust">Rust</option>
+    </select>
+
+    <div class="plan-selection">
+      <div class="plan-selection-title">Choose a plan</div>
+      <div id="planList" class="plan-list">
+        <div class="plan-loading">Select a game to load available plans.</div>
+      </div>
+    </div>
+
+    <div id="selectedPlanInfo" class="selected-plan-info" hidden></div>
+
+    <label for="newServerName">Server name</label>
     <input id="newServerName" placeholder="Server name"
-      maxlength="30" required>
+      minlength="3" maxlength="24" required>
 
-    <input id="newServerMemory" type="number"
-      min="1024" max="4096" value="2048" required>
+    <div id="eulaField">
+      <label>
+        <input id="eulaAccepted" type="checkbox">
+        I accept the Minecraft EULA.
+      </label>
+    </div>
 
-    <label>
-      <input id="eulaAccepted" type="checkbox" required>
-      I accept the Minecraft EULA.
-    </label>
+    <button type="submit" id="createDemoServerBtn" disabled>
+      Create demo server
+    </button>
 
-    <button type="submit">Create demo server</button>
     <button type="button" id="cancelCreateBtn">Cancel</button>
 
     <p id="createMessage" role="status"></p>

@@ -3,10 +3,17 @@
 
 const BlockHostAPI = (() => {
     const API_URL = "https://blockhost-api.onrender.com";
+    const REQUEST_TIMEOUT = 45000;
 
     let sessionToken = null;
 
     async function request(endpoint, options = {}) {
+        const controller = new AbortController();
+        const timeout = setTimeout(
+            () => controller.abort(),
+            REQUEST_TIMEOUT
+        );
+
         const headers = {
             "Content-Type": "application/json",
             ...(options.headers || {})
@@ -16,18 +23,39 @@ const BlockHostAPI = (() => {
             headers.Authorization = `Bearer ${sessionToken}`;
         }
 
-        const response = await fetch(`${API_URL}${endpoint}`, {
-            ...options,
-            headers
-        });
+        try {
+            const response = await fetch(`${API_URL}${endpoint}`, {
+                ...options,
+                headers,
+                signal: controller.signal
+            });
 
-        const data = await response.json().catch(() => ({}));
+            const data = await response.json().catch(() => ({}));
 
-        if (!response.ok) {
-            throw new Error(data.error || "API request failed");
+            if (!response.ok) {
+                throw new Error(
+                    data.error || `Server error (${response.status})`
+                );
+            }
+
+            return data;
+        } catch (error) {
+            if (error.name === "AbortError") {
+                throw new Error(
+                    "Die Anfrage hat zu lange gedauert. Bitte versuche es erneut."
+                );
+            }
+
+            if (error instanceof TypeError) {
+                throw new Error(
+                    "Der BlockHost-Server ist momentan nicht erreichbar. Bitte versuche es erneut."
+                );
+            }
+
+            throw error;
+        } finally {
+            clearTimeout(timeout);
         }
-
-        return data;
     }
 
     async function login(username, password) {
@@ -35,6 +63,10 @@ const BlockHostAPI = (() => {
             method: "POST",
             body: JSON.stringify({ username, password })
         });
+
+        if (!result.token) {
+            throw new Error("Der Server hat kein Login-Token zurückgegeben.");
+        }
 
         sessionToken = result.token;
 
@@ -52,9 +84,11 @@ const BlockHostAPI = (() => {
 
     async function logout() {
         try {
-            await request("/api/auth/logout", {
-                method: "POST"
-            });
+            if (sessionToken) {
+                await request("/api/auth/logout", {
+                    method: "POST"
+                });
+            }
         } finally {
             sessionToken = null;
             window.dispatchEvent(new Event("blockhost:logout"));

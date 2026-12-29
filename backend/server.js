@@ -5,6 +5,7 @@ const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
+const { createClient } = require("@libsql/client");
 
 const auth = require("./auth");
 const admin = require("./admin");
@@ -19,12 +20,16 @@ const app = express();
 
 const PORT = Number(process.env.PORT) || 3000;
 
+const plansDb = createClient({
+    url: process.env.TURSO_DATABASE_URL,
+    authToken: process.env.TURSO_AUTH_TOKEN
+});
+
 // --------------------------------------------------
 // SECURITY AND CONFIGURATION
 // --------------------------------------------------
 
 app.set("trust proxy", 1);
-
 app.disable("x-powered-by");
 
 app.use(helmet());
@@ -36,7 +41,6 @@ const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
 
 app.use(cors({
     origin(origin, callback) {
-        // Allow requests without an Origin header, e.g. health checks.
         if (!origin) {
             return callback(null, true);
         }
@@ -55,9 +59,7 @@ app.use(cors({
     credentials: false
 }));
 
-app.use(express.json({
-    limit: "20kb"
-}));
+app.use(express.json({ limit: "20kb" }));
 
 const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -96,6 +98,49 @@ app.get("/api/health", (req, res) => {
 });
 
 // --------------------------------------------------
+// PUBLIC ACTIVE PLANS
+// --------------------------------------------------
+
+app.get("/api/plans", async (req, res) => {
+    try {
+        const game = req.query.game;
+
+        if (!["minecraft", "rust"].includes(game)) {
+            return res.status(400).json({
+                error: "Game must be minecraft or rust."
+            });
+        }
+
+        const result = await plansDb.execute({
+            sql: `
+                SELECT
+                    id,
+                    game,
+                    name,
+                    description,
+                    price_cents,
+                    memory_mb,
+                    storage_gb
+                FROM plans
+                WHERE game = ? AND active = 1
+                ORDER BY price_cents ASC, id ASC
+            `,
+            args: [game]
+        });
+
+        res.json({
+            plans: result.rows
+        });
+    } catch (error) {
+        console.error("Public plans error:", error);
+
+        res.status(500).json({
+            error: "Could not load plans."
+        });
+    }
+});
+
+// --------------------------------------------------
 // AUTHENTICATION HELPER
 // --------------------------------------------------
 
@@ -107,160 +152,141 @@ function requireAuth(req, res, next) {
 // NODE HEALTH
 // --------------------------------------------------
 
-app.get(
-    "/api/node/health",
-    requireAuth,
-    async (req, res) => {
-        try {
-            const health = await nodeManager.getNodeHealth();
+app.get("/api/node/health", requireAuth, async (req, res) => {
+    try {
+        const health = await nodeManager.getNodeHealth();
 
-            res.json({
-                available: true,
-                node: health
-            });
-        } catch (error) {
-            res.status(503).json({
-                available: false,
-                error: error.message || "Node unavailable."
-            });
-        }
+        res.json({
+            available: true,
+            node: health
+        });
+    } catch (error) {
+        res.status(503).json({
+            available: false,
+            error: error.message || "Node unavailable."
+        });
     }
-);
+});
 
 // --------------------------------------------------
 // NODE METRICS
 // --------------------------------------------------
 
-app.get(
-    "/api/node/metrics",
-    requireAuth,
-    async (req, res) => {
-        try {
-            const metrics = await nodeManager.getNodeMetrics();
+app.get("/api/node/metrics", requireAuth, async (req, res) => {
+    try {
+        const metrics = await nodeManager.getNodeMetrics();
 
-            res.json({
-                available: true,
-                metrics
-            });
-        } catch (error) {
-            res.status(503).json({
-                available: false,
-                error: error.message || "Node metrics unavailable."
-            });
-        }
+        res.json({
+            available: true,
+            metrics
+        });
+    } catch (error) {
+        res.status(503).json({
+            available: false,
+            error: error.message || "Node metrics unavailable."
+        });
     }
-);
+});
 
 // --------------------------------------------------
 // USER DASHBOARD
 // --------------------------------------------------
 
-app.get(
-    "/api/dashboard",
-    requireAuth,
-    async (req, res) => {
-        try {
-            const result = await nodeManager.getServers();
+app.get("/api/dashboard", requireAuth, async (req, res) => {
+    try {
+        const result = await nodeManager.getServers();
 
-            const allServers = Array.isArray(result)
-                ? result
-                : Array.isArray(result.servers)
-                    ? result.servers
-                    : [];
+        const allServers = Array.isArray(result)
+            ? result
+            : Array.isArray(result.servers)
+                ? result.servers
+                : [];
 
-            const userServers = allServers.filter(server =>
-                server &&
-                server.id &&
-                ownsServer(String(server.id), req.user.id)
-            );
+        const userServers = allServers.filter(server =>
+            server &&
+            server.id &&
+            ownsServer(String(server.id), req.user.id)
+        );
 
-            res.json({
-                user: req.user,
-                servers: userServers,
-                nodeAvailable: nodeManager.nodeAvailable
-            });
-        } catch (error) {
-            console.error("Dashboard error:", error);
+        res.json({
+            user: req.user,
+            servers: userServers,
+            nodeAvailable: nodeManager.nodeAvailable
+        });
+    } catch (error) {
+        console.error("Dashboard error:", error);
 
-            res.status(503).json({
-                error: "Could not load your servers.",
-                servers: [],
-                nodeAvailable: false
-            });
-        }
+        res.status(503).json({
+            error: "Could not load your servers.",
+            servers: [],
+            nodeAvailable: false
+        });
     }
-);
+});
 
 // --------------------------------------------------
-// CREATE SERVER
+// CREATE REAL SERVER
 // --------------------------------------------------
 
-app.post(
-    "/api/servers",
-    requireAuth,
-    async (req, res) => {
-        try {
-            const {
-                name,
-                memoryMb,
-                eulaAccepted
-            } = req.body;
+app.post("/api/servers", requireAuth, async (req, res) => {
+    try {
+        const {
+            name,
+            memoryMb,
+            eulaAccepted
+        } = req.body;
 
-            if (
-                typeof name !== "string" ||
-                !/^[a-zA-Z0-9_-]{3,24}$/.test(name)
-            ) {
-                return res.status(400).json({
-                    error: "Server name must be 3–24 characters and contain only letters, numbers, underscores or hyphens."
-                });
-            }
-
-            if (
-                !Number.isInteger(memoryMb) ||
-                memoryMb < 1024 ||
-                memoryMb > 4096
-            ) {
-                return res.status(400).json({
-                    error: "Memory must be between 1024 and 4096 MB."
-                });
-            }
-
-            if (eulaAccepted !== true) {
-                return res.status(400).json({
-                    error: "You must accept the Minecraft EULA."
-                });
-            }
-
-            const server = await nodeManager.createServer(
-                name,
-                memoryMb,
-                true
-            );
-
-            if (!server || !server.id) {
-                throw new Error(
-                    "The node did not return a valid server ID."
-                );
-            }
-
-            registerOwnership(
-                String(server.id),
-                req.user.id
-            );
-
-            res.status(201).json({
-                message: "Server created successfully.",
-                server
-            });
-        } catch (error) {
-            console.error("Create server error:", error);
-
-            res.status(500).json({
-                error: error.message || "Could not create server."
+        if (
+            typeof name !== "string" ||
+            !/^[a-zA-Z0-9_-]{3,24}$/.test(name)
+        ) {
+            return res.status(400).json({
+                error: "Server name must be 3–24 characters and contain only letters, numbers, underscores or hyphens."
             });
         }
+
+        if (
+            !Number.isInteger(memoryMb) ||
+            memoryMb < 1024 ||
+            memoryMb > 4096
+        ) {
+            return res.status(400).json({
+                error: "Memory must be between 1024 and 4096 MB."
+            });
+        }
+
+        if (eulaAccepted !== true) {
+            return res.status(400).json({
+                error: "You must accept the Minecraft EULA."
+            });
+        }
+
+        const server = await nodeManager.createServer(
+            name,
+            memoryMb,
+            true
+        );
+
+        if (!server || !server.id) {
+            throw new Error(
+                "The node did not return a valid server ID."
+            );
+        }
+
+        registerOwnership(String(server.id), req.user.id);
+
+        res.status(201).json({
+            message: "Server created successfully.",
+            server
+        });
+    } catch (error) {
+        console.error("Create server error:", error);
+
+        res.status(500).json({
+            error: error.message || "Could not create server."
+        });
     }
-);
+});
 
 // --------------------------------------------------
 // SERVER OWNERSHIP CHECK
@@ -292,9 +318,7 @@ app.post(
     checkOwnership,
     async (req, res) => {
         try {
-            const server = await nodeManager.startServer(
-                req.params.id
-            );
+            const server = await nodeManager.startServer(req.params.id);
 
             res.json({
                 message: "Server start requested.",
@@ -320,9 +344,7 @@ app.post(
     checkOwnership,
     async (req, res) => {
         try {
-            const server = await nodeManager.stopServer(
-                req.params.id
-            );
+            const server = await nodeManager.stopServer(req.params.id);
 
             res.json({
                 message: "Server stop requested.",
@@ -348,13 +370,9 @@ app.get(
     checkOwnership,
     async (req, res) => {
         try {
-            const logs = await nodeManager.getServerLogs(
-                req.params.id
-            );
+            const logs = await nodeManager.getServerLogs(req.params.id);
 
-            res.json({
-                logs
-            });
+            res.json({ logs });
         } catch (error) {
             console.error("Server logs error:", error);
 

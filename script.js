@@ -11,10 +11,13 @@ const state = {
     user: null,
     servers: [],
     selectedServer: null,
+    selectedPlan: null,
+    availablePlans: [],
     authMode: "login",
     busy: false,
     dashboardLoading: false,
-    dashboardError: null
+    dashboardError: null,
+    plansLoading: false
 };
 
 // ==========================================
@@ -29,6 +32,7 @@ function showToast(message) {
     toast.classList.add("show");
 
     clearTimeout(showToast.timer);
+
     showToast.timer = setTimeout(() => {
         toast.classList.remove("show");
     }, 3000);
@@ -38,11 +42,18 @@ function showView(view) {
     $("homeView").hidden = view !== "home";
     $("panelView").hidden = view !== "panel";
     $("authView").hidden = view !== "auth";
+
+    if ($("adminView")) {
+        $("adminView").hidden = true;
+    }
 }
 
 function setMessage(id, message) {
     const element = $(id);
-    if (element) element.textContent = message;
+
+    if (element) {
+        element.textContent = message;
+    }
 }
 
 function setBusy(value) {
@@ -53,16 +64,33 @@ function setBusy(value) {
     ).forEach(button => {
         button.disabled = value;
     });
+
+    updateCreateButton();
 }
 
 function formatMemory(value) {
-    if (value === undefined || value === null) return "--";
+    if (value === undefined || value === null) {
+        return "--";
+    }
 
     const gb = Number(value) / 1024;
 
     return gb >= 1
         ? `${gb.toFixed(1)} GB`
         : `${value} MB`;
+}
+
+function formatPrice(priceCents) {
+    const price = Number(priceCents || 0) / 100;
+
+    return new Intl.NumberFormat("en-GB", {
+        style: "currency",
+        currency: "EUR"
+    }).format(price);
+}
+
+function getGameName(game) {
+    return game === "rust" ? "Rust" : "Minecraft";
 }
 
 function escapeHTML(value) {
@@ -116,29 +144,19 @@ function openPanel(server) {
     $("sidebarName").textContent = server.name;
     $("panelName").textContent = server.name;
 
-    $("panelMeta").textContent = server.demo
-        ? `Demo ID: ${server.id} · Local preview only`
-        : `Server ID: ${server.id}`;
+    $("panelMeta").textContent =
+        `${getGameName(server.game)} · ${server.planName || "Demo plan"} · ${formatMemory(server.memoryMb)} RAM · ${server.storageGb || "--"} GB storage · Local demo`;
 
-    const demo = server.demo === true;
-
-    $("startBtn").disabled = demo;
-    $("stopBtn").disabled = demo;
+    $("startBtn").disabled = true;
+    $("stopBtn").disabled = true;
     $("refreshLogsBtn").disabled = false;
 
-    $("startBtn").title = demo
-        ? "Unavailable for demo servers"
-        : "";
-
-    $("stopBtn").title = demo
-        ? "Unavailable for demo servers"
-        : "";
+    $("startBtn").title = "Unavailable for demo servers";
+    $("stopBtn").title = "Unavailable for demo servers";
 
     setMessage(
         "panelMessage",
-        demo
-            ? "DEMO SERVER: This is only a local preview. No payment was taken and no real Minecraft server was created. Server power controls are unavailable."
-            : "Server controls require a connected BlockHost backend."
+        "DEMO SERVER: This is only a local preview. No payment was taken and no real game server was created. Server power controls are unavailable."
     );
 
     updateServerStatus(server);
@@ -189,6 +207,7 @@ async function handleAuth(event) {
             showToast("Account created. Please log in.");
 
             openAuth("login");
+
             setMessage(
                 "authMessage",
                 "Registration successful. Log in now."
@@ -211,6 +230,7 @@ async function logout() {
     state.user = null;
     state.servers = [];
     state.selectedServer = null;
+    state.selectedPlan = null;
     state.dashboardLoading = false;
     state.dashboardError = null;
 
@@ -254,6 +274,7 @@ async function loadDashboard() {
     state.dashboardError = null;
 
     setMessage("serverSubtitle", "Loading demo servers...");
+
     $("connectionTag").textContent = "DEMO MODE";
     $("connectionTag").classList.remove("connected");
 
@@ -274,7 +295,6 @@ async function loadDashboard() {
 
         renderServers();
         updateAccountUI();
-
     } catch (error) {
         console.error("Dashboard loading failed:", error);
 
@@ -297,13 +317,6 @@ async function loadDashboard() {
 // ==========================================
 // SERVER RENDERING
 // ==========================================
-
-function getServerStatus(server) {
-    if (server.demo) return false;
-
-    return server.status === "online" ||
-        server.status === "running";
-}
 
 function renderServers() {
     const grid = $("serverGrid");
@@ -367,15 +380,15 @@ function renderServers() {
     }
 
     state.servers.forEach((server, index) => {
-        const online = getServerStatus(server);
-
         const card = document.createElement("article");
         card.className = "server-card";
+
+        const gameName = getGameName(server.game);
 
         card.innerHTML = `
             <div class="card-top">
                 <span class="game-icon">${escapeHTML(
-                    server.name.charAt(0).toUpperCase()
+                    gameName.charAt(0)
                 )}</span>
                 <span class="status offline">
                     <i></i> Offline
@@ -388,7 +401,7 @@ function renderServers() {
             </h3>
 
             <p class="server-desc">
-                Minecraft server · Demo preview only
+                ${escapeHTML(gameName)} · ${escapeHTML(server.planName || "Demo plan")}
             </p>
 
             <div class="demo-server-notice">
@@ -401,12 +414,12 @@ function renderServers() {
                     <span>Demo memory</span>
                 </div>
                 <div>
-                    <b>Not running</b>
-                    <span>Status</span>
+                    <b>${escapeHTML(String(server.storageGb || "--"))} GB</b>
+                    <span>Storage</span>
                 </div>
                 <div>
-                    <b>${index + 1}</b>
-                    <span>Demo entry</span>
+                    <b>${formatPrice(server.priceCents)}</b>
+                    <span>Demo price</span>
                 </div>
             </div>
 
@@ -426,11 +439,11 @@ function renderServers() {
 
         dropdownButton.innerHTML = `
             <span class="mini-icon">
-                ${escapeHTML(server.name.charAt(0).toUpperCase())}
+                ${escapeHTML(gameName.charAt(0))}
             </span>
             <span>
                 <b>${escapeHTML(server.name)}</b>
-                <small>Demo server · Not running</small>
+                <small>${escapeHTML(gameName)} · Demo</small>
             </span>
             <i class="dot offline"></i>
         `;
@@ -450,7 +463,7 @@ function renderServers() {
     addCard.innerHTML = `
         <span class="plus">+</span>
         <b>Add a demo server</b>
-        <small>Preview the server creation process.</small>
+        <small>Choose Minecraft or Rust and preview the plans.</small>
     `;
 
     addCard.addEventListener("click", openCreateDialog);
@@ -465,12 +478,20 @@ function renderServers() {
 // SERVER STATUS
 // ==========================================
 
+function getServerStatus(server) {
+    if (server.demo) return false;
+
+    return server.status === "online" ||
+        server.status === "running";
+}
+
 function updateServerStatus(server) {
     const online = getServerStatus(server);
-
     const badge = $("statusBadge");
 
-    badge.className = `status large ${online ? "online" : "offline"}`;
+    badge.className =
+        `status large ${online ? "online" : "offline"}`;
+
     badge.innerHTML = `
         <i></i> ${online ? "Online" : "Offline"}
     `;
@@ -483,7 +504,8 @@ function updateServerStatus(server) {
 
     $("cpuText").textContent = "--";
     $("ramText").textContent = formatMemory(server.memoryMb);
-    $("diskText").textContent = "--";
+    $("diskText").textContent =
+        server.storageGb ? `${server.storageGb} GB` : "--";
 
     $("cpuBar").style.width = "0%";
     $("ramBar").style.width = "0%";
@@ -566,8 +588,136 @@ async function refreshLogs() {
 }
 
 // ==========================================
-// CREATE DEMO SERVER
+// CREATE DEMO SERVER - PLAN SELECTION
 // ==========================================
+
+function updateCreateButton() {
+    const button = $("createDemoServerBtn");
+
+    if (!button) return;
+
+    button.disabled =
+        state.busy ||
+        state.plansLoading ||
+        !state.selectedPlan;
+}
+
+function renderPlans() {
+    const list = $("planList");
+    const info = $("selectedPlanInfo");
+
+    list.innerHTML = "";
+    info.hidden = true;
+
+    if (state.plansLoading) {
+        list.innerHTML = `
+            <div class="plan-loading">
+                Loading available plans...
+            </div>
+        `;
+
+        updateCreateButton();
+        return;
+    }
+
+    if (state.availablePlans.length === 0) {
+        list.innerHTML = `
+            <div class="plan-empty">
+                No active plans are available for this game yet.
+                Please check back later.
+            </div>
+        `;
+
+        updateCreateButton();
+        return;
+    }
+
+    state.availablePlans.forEach(plan => {
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.className = "plan-option";
+
+        if (
+            state.selectedPlan &&
+            String(state.selectedPlan.id) === String(plan.id)
+        ) {
+            button.classList.add("selected");
+        }
+
+        button.innerHTML = `
+            <strong>${escapeHTML(plan.name)}</strong>
+            <span class="plan-price">${formatPrice(plan.price_cents)}</span>
+            <small>${escapeHTML(plan.description || "Game server plan")}</small>
+            <small>
+                ${formatMemory(plan.memory_mb)} RAM ·
+                ${escapeHTML(String(plan.storage_gb))} GB storage
+            </small>
+            <span class="plan-demo">DEMO PRICE · NO PAYMENT</span>
+        `;
+
+        button.addEventListener("click", () => {
+            state.selectedPlan = plan;
+            renderPlans();
+        });
+
+        list.appendChild(button);
+    });
+
+    if (state.selectedPlan) {
+        info.hidden = false;
+
+        info.textContent =
+            `${state.selectedPlan.name} selected · ` +
+            `${formatMemory(state.selectedPlan.memory_mb)} RAM · ` +
+            `${state.selectedPlan.storage_gb} GB storage · ` +
+            `${formatPrice(state.selectedPlan.price_cents)} demo price. ` +
+            `This is not a real purchase.`;
+    }
+
+    updateCreateButton();
+}
+
+async function loadPlansForGame(game) {
+    state.selectedPlan = null;
+    state.availablePlans = [];
+    state.plansLoading = true;
+
+    renderPlans();
+
+    try {
+        const result = await BlockHostAPI.availablePlans(game);
+
+        state.availablePlans = Array.isArray(result.plans)
+            ? result.plans
+            : [];
+
+        state.plansLoading = false;
+        renderPlans();
+    } catch (error) {
+        state.plansLoading = false;
+
+        $("planList").innerHTML = `
+            <div class="plan-empty">
+                Could not load plans: ${escapeHTML(error.message)}
+            </div>
+        `;
+
+        updateCreateButton();
+    }
+}
+
+function handleGameChange() {
+    const game = $("newServerGame").value;
+
+    state.selectedPlan = null;
+
+    $("eulaField").hidden = game !== "minecraft";
+    $("eulaAccepted").checked = false;
+    $("eulaAccepted").required = game === "minecraft";
+
+    loadPlansForGame(game);
+}
 
 function openCreateDialog() {
     if (!state.user) {
@@ -576,14 +726,27 @@ function openCreateDialog() {
     }
 
     $("createServerForm").reset();
-    $("newServerMemory").value = "2048";
+
+    $("newServerGame").value = "minecraft";
+    $("eulaField").hidden = false;
+    $("eulaAccepted").required = true;
+
+    state.selectedPlan = null;
+    state.availablePlans = [];
 
     setMessage("createMessage", "");
+
     $("createServerDialog").hidden = false;
+
+    loadPlansForGame("minecraft");
 }
 
 function closeCreateDialog() {
     $("createServerDialog").hidden = true;
+
+    state.selectedPlan = null;
+    state.availablePlans = [];
+    state.plansLoading = false;
 }
 
 async function createServer(event) {
@@ -592,24 +755,30 @@ async function createServer(event) {
     if (state.busy) return;
 
     const name = $("newServerName").value.trim();
-    const memoryMb = Number($("newServerMemory").value);
-    const eulaAccepted = $("eulaAccepted").checked;
+    const game = $("newServerGame").value;
+    const plan = state.selectedPlan;
+    const eulaAccepted = game === "minecraft"
+        ? $("eulaAccepted").checked
+        : false;
 
-    if (!name || !Number.isInteger(memoryMb)) {
-        setMessage("createMessage", "Enter valid server details.");
-        return;
-    }
-
-    if (memoryMb < 1024 || memoryMb > 4096) {
+    if (!/^[a-zA-Z0-9_-]{3,24}$/.test(name)) {
         setMessage(
             "createMessage",
-            "Demo memory must be between 1024 and 4096 MB."
+            "Server name must be 3–24 characters and contain only letters, numbers, underscores or hyphens."
         );
         return;
     }
 
-    if (!eulaAccepted) {
-        setMessage("createMessage", "You must accept the EULA.");
+    if (!plan) {
+        setMessage("createMessage", "Please select a plan.");
+        return;
+    }
+
+    if (game === "minecraft" && !eulaAccepted) {
+        setMessage(
+            "createMessage",
+            "You must accept the Minecraft EULA."
+        );
         return;
     }
 
@@ -623,7 +792,8 @@ async function createServer(event) {
     try {
         const result = await BlockHostAPI.createServer(
             name,
-            memoryMb,
+            game,
+            plan,
             eulaAccepted
         );
 
@@ -640,7 +810,6 @@ async function createServer(event) {
         );
 
         await loadDashboard();
-
     } catch (error) {
         setMessage("createMessage", error.message);
     } finally {
@@ -683,13 +852,16 @@ $("homeLink").addEventListener("click", event => {
 });
 
 $("heroServersBtn").addEventListener("click", () => {
-    $("serverOverview").scrollIntoView({ behavior: "smooth" });
+    $("serverOverview").scrollIntoView({
+        behavior: "smooth"
+    });
 });
 
 $("backHomeBtn").addEventListener("click", openHome);
 
 $("myServersBtn").addEventListener("click", () => {
     const dropdown = $("serversDropdown");
+
     dropdown.hidden = !dropdown.hidden;
 
     $("myServersBtn").setAttribute(
@@ -710,7 +882,12 @@ $("refreshLogsBtn").addEventListener("click", refreshLogs);
 
 $("createServerForm").addEventListener("submit", createServer);
 
-$("cancelCreateBtn").addEventListener("click", closeCreateDialog);
+$("newServerGame").addEventListener("change", handleGameChange);
+
+$("cancelCreateBtn").addEventListener(
+    "click",
+    closeCreateDialog
+);
 
 // ==========================================
 // INITIALIZATION

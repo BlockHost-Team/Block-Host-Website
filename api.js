@@ -1,4 +1,6 @@
 
+"use strict";
+
 const BlockHostAPI = (() => {
     const API_URL = "https://blockhost-api.onrender.com";
 
@@ -35,6 +37,9 @@ const BlockHostAPI = (() => {
         });
 
         sessionToken = result.token;
+
+        window.dispatchEvent(new Event("blockhost:login"));
+
         return result.user;
     }
 
@@ -52,6 +57,7 @@ const BlockHostAPI = (() => {
             });
         } finally {
             sessionToken = null;
+            window.dispatchEvent(new Event("blockhost:logout"));
         }
     }
 
@@ -62,11 +68,7 @@ const BlockHostAPI = (() => {
     async function createServer(name, memoryMb, eulaAccepted) {
         return request("/api/servers", {
             method: "POST",
-            body: JSON.stringify({
-                name,
-                memoryMb,
-                eulaAccepted
-            })
+            body: JSON.stringify({ name, memoryMb, eulaAccepted })
         });
     }
 
@@ -83,7 +85,83 @@ const BlockHostAPI = (() => {
     }
 
     async function serverLogs(id) {
-        return request(`/api/dashboard/servers/${encodeURIComponent(id)}/logs`);
+        return request(`/api/servers/${encodeURIComponent(id)}/logs`);
+    }
+
+    // ADMIN API
+
+    async function adminMe() {
+        return request("/api/admin/me");
+    }
+
+    async function adminStats() {
+        return request("/api/admin/stats");
+    }
+
+    async function adminPlans() {
+        return request("/api/admin/plans");
+    }
+
+    async function adminCreatePlan(plan) {
+        return request("/api/admin/plans", {
+            method: "POST",
+            body: JSON.stringify(plan)
+        });
+    }
+
+    async function adminUpdatePlan(id, plan) {
+        return request(`/api/admin/plans/${encodeURIComponent(id)}`, {
+            method: "PUT",
+            body: JSON.stringify(plan)
+        });
+    }
+
+    async function adminDeletePlan(id) {
+        return request(`/api/admin/plans/${encodeURIComponent(id)}`, {
+            method: "DELETE"
+        });
+    }
+
+    async function adminPromos() {
+        return request("/api/admin/promos");
+    }
+
+    async function adminCreatePromo(promo) {
+        return request("/api/admin/promos", {
+            method: "POST",
+            body: JSON.stringify(promo)
+        });
+    }
+
+    async function adminUpdatePromo(id, promo) {
+        return request(`/api/admin/promos/${encodeURIComponent(id)}`, {
+            method: "PUT",
+            body: JSON.stringify(promo)
+        });
+    }
+
+    async function adminDeletePromo(id) {
+        return request(`/api/admin/promos/${encodeURIComponent(id)}`, {
+            method: "DELETE"
+        });
+    }
+
+    async function adminSettings() {
+        return request("/api/admin/settings");
+    }
+
+    async function adminSaveSettings(settings) {
+        return request("/api/admin/settings", {
+            method: "PUT",
+            body: JSON.stringify(settings)
+        });
+    }
+
+    async function adminChangePassword(data) {
+        return request("/api/admin/change-admin-password", {
+            method: "POST",
+            body: JSON.stringify(data)
+        });
     }
 
     return {
@@ -94,6 +172,20 @@ const BlockHostAPI = (() => {
         createServer,
         startServer,
         stopServer,
-        serverLogs
+        serverLogs,
+
+        adminMe,
+        adminStats,
+        adminPlans,
+        adminCreatePlan,
+        adminUpdatePlan,
+        adminDeletePlan,
+        adminPromos,
+        adminCreatePromo,
+        adminUpdatePromo,
+        adminDeletePromo,
+        adminSettings,
+        adminSaveSettings,
+        adminChangePassword
     };
 })();

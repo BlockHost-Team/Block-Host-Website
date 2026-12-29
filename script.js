@@ -12,7 +12,9 @@ const state = {
     servers: [],
     selectedServer: null,
     authMode: "login",
-    busy: false
+    busy: false,
+    dashboardLoading: false,
+    dashboardError: null
 };
 
 // ==========================================
@@ -57,6 +59,7 @@ function formatMemory(value) {
     if (value === undefined || value === null) return "--";
 
     const gb = Number(value) / 1024;
+
     return gb >= 1
         ? `${gb.toFixed(1)} GB`
         : `${value} MB`;
@@ -145,16 +148,31 @@ async function handleAuth(event) {
     try {
         if (state.authMode === "login") {
             const user = await BlockHostAPI.login(username, password);
+
             state.user = user;
+            state.servers = [];
+            state.dashboardError = null;
+
+            updateAccountUI();
 
             showToast("Login successful!");
+
+            // Login-Ansicht sofort verlassen.
+            // Das Dashboard lädt anschließend im Hintergrund.
+            setMessage("authMessage", "");
+            openHome();
+
             await loadDashboard();
         } else {
             await BlockHostAPI.register(username, password);
 
             showToast("Account created. Please log in.");
+
             openAuth("login");
-            setMessage("authMessage", "Registration successful. Log in now.");
+            setMessage(
+                "authMessage",
+                "Registration successful. Log in now."
+            );
         }
     } catch (error) {
         setMessage("authMessage", error.message);
@@ -173,6 +191,8 @@ async function logout() {
     state.user = null;
     state.servers = [];
     state.selectedServer = null;
+    state.dashboardLoading = false;
+    state.dashboardError = null;
 
     updateAccountUI();
     renderServers();
@@ -208,7 +228,17 @@ async function loadDashboard() {
         return;
     }
 
+    // Ansicht sofort anzeigen, nicht auf die API warten.
+    openHome();
+
+    state.dashboardLoading = true;
+    state.dashboardError = null;
+
     setMessage("serverSubtitle", "Loading servers...");
+    $("connectionTag").textContent = "CONNECTING...";
+    $("connectionTag").classList.remove("connected");
+
+    renderServers();
 
     try {
         const result = await BlockHostAPI.dashboard();
@@ -217,14 +247,31 @@ async function loadDashboard() {
             ? result.servers
             : [];
 
+        state.dashboardError = null;
+        state.dashboardLoading = false;
+
         $("connectionTag").textContent = "CONNECTED";
         $("connectionTag").classList.add("connected");
 
         renderServers();
         updateAccountUI();
-        openHome();
+
     } catch (error) {
+        console.error("Dashboard loading failed:", error);
+
+        state.dashboardLoading = false;
+        state.dashboardError = error.message;
+
         $("connectionTag").textContent = "CONNECTION ERROR";
+        $("connectionTag").classList.remove("connected");
+
+        setMessage(
+            "serverSubtitle",
+            "Could not load your servers."
+        );
+
+        renderServers();
+
         showToast(error.message);
     }
 }
@@ -254,8 +301,48 @@ function renderServers() {
             </article>
         `;
 
-        $("loginCard").addEventListener("click", () => openAuth("login"));
+        $("loginCard").addEventListener(
+            "click",
+            () => openAuth("login")
+        );
+
         $("connectionTag").textContent = "NOT CONNECTED";
+        return;
+    }
+
+    if (state.dashboardLoading) {
+        grid.innerHTML = `
+            <article class="add-card">
+                <span class="plus">...</span>
+                <b>Loading servers</b>
+                <small>Connecting to BlockHost...</small>
+            </article>
+        `;
+
+        dropdown.innerHTML = "<p>Loading servers...</p>";
+        return;
+    }
+
+    if (state.dashboardError) {
+        const errorCard = document.createElement("article");
+        errorCard.className = "add-card";
+
+        const title = document.createElement("b");
+        title.textContent = "Could not load servers";
+
+        const description = document.createElement("small");
+        description.textContent = state.dashboardError;
+
+        const retryButton = document.createElement("button");
+        retryButton.type = "button";
+        retryButton.className = "open-panel";
+        retryButton.textContent = "Try again";
+        retryButton.addEventListener("click", loadDashboard);
+
+        errorCard.append(title, description, retryButton);
+        grid.appendChild(errorCard);
+
+        dropdown.textContent = "Unable to load servers.";
         return;
     }
 
@@ -268,7 +355,10 @@ function renderServers() {
             </article>
         `;
 
-        $("addServerBtn").addEventListener("click", openCreateDialog);
+        $("addServerBtn").addEventListener(
+            "click",
+            openCreateDialog
+        );
     } else {
         state.servers.forEach((server, index) => {
             const online = getServerStatus(server);
@@ -342,6 +432,7 @@ function renderServers() {
         const addCard = document.createElement("article");
         addCard.className = "add-card";
         addCard.id = "addServerBtn";
+
         addCard.innerHTML = `
             <span class="plus">+</span>
             <b>Add a server</b>
@@ -439,7 +530,6 @@ async function refreshLogs() {
 
     try {
         const result = await BlockHostAPI.serverLogs(server.id);
-
         const logs = result.logs;
 
         $("consoleLog").textContent =
@@ -523,8 +613,16 @@ $("switchAuthBtn").addEventListener("click", () => {
     );
 });
 
-$("loginOpenBtn").addEventListener("click", () => openAuth("login"));
-$("registerOpenBtn").addEventListener("click", () => openAuth("register"));
+$("loginOpenBtn").addEventListener(
+    "click",
+    () => openAuth("login")
+);
+
+$("registerOpenBtn").addEventListener(
+    "click",
+    () => openAuth("register")
+);
+
 $("logoutBtn").addEventListener("click", logout);
 
 $("brandHome").addEventListener("click", event => {

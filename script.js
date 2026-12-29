@@ -116,8 +116,30 @@ function openPanel(server) {
     $("sidebarName").textContent = server.name;
     $("panelName").textContent = server.name;
 
-    $("panelMeta").textContent =
-        `Server ID: ${server.id}`;
+    $("panelMeta").textContent = server.demo
+        ? `Demo ID: ${server.id} · Local preview only`
+        : `Server ID: ${server.id}`;
+
+    const demo = server.demo === true;
+
+    $("startBtn").disabled = demo;
+    $("stopBtn").disabled = demo;
+    $("refreshLogsBtn").disabled = false;
+
+    $("startBtn").title = demo
+        ? "Unavailable for demo servers"
+        : "";
+
+    $("stopBtn").title = demo
+        ? "Unavailable for demo servers"
+        : "";
+
+    setMessage(
+        "panelMessage",
+        demo
+            ? "DEMO SERVER: This is only a local preview. No payment was taken and no real Minecraft server was created. Server power controls are unavailable."
+            : "Server controls require a connected BlockHost backend."
+    );
 
     updateServerStatus(server);
 
@@ -157,8 +179,6 @@ async function handleAuth(event) {
 
             showToast("Login successful!");
 
-            // Login-Ansicht sofort verlassen.
-            // Das Dashboard lädt anschließend im Hintergrund.
             setMessage("authMessage", "");
             openHome();
 
@@ -214,7 +234,7 @@ function updateAccountUI() {
         : "?";
 
     $("serverSubtitle").textContent = loggedIn
-        ? "Manage your game servers."
+        ? "Your demo servers are stored locally in this browser."
         : "Log in to view your servers.";
 }
 
@@ -228,14 +248,13 @@ async function loadDashboard() {
         return;
     }
 
-    // Ansicht sofort anzeigen, nicht auf die API warten.
     openHome();
 
     state.dashboardLoading = true;
     state.dashboardError = null;
 
-    setMessage("serverSubtitle", "Loading servers...");
-    $("connectionTag").textContent = "CONNECTING...";
+    setMessage("serverSubtitle", "Loading demo servers...");
+    $("connectionTag").textContent = "DEMO MODE";
     $("connectionTag").classList.remove("connected");
 
     renderServers();
@@ -250,8 +269,8 @@ async function loadDashboard() {
         state.dashboardError = null;
         state.dashboardLoading = false;
 
-        $("connectionTag").textContent = "CONNECTED";
-        $("connectionTag").classList.add("connected");
+        $("connectionTag").textContent = "DEMO MODE";
+        $("connectionTag").classList.remove("connected");
 
         renderServers();
         updateAccountUI();
@@ -262,16 +281,15 @@ async function loadDashboard() {
         state.dashboardLoading = false;
         state.dashboardError = error.message;
 
-        $("connectionTag").textContent = "CONNECTION ERROR";
+        $("connectionTag").textContent = "DEMO ERROR";
         $("connectionTag").classList.remove("connected");
 
         setMessage(
             "serverSubtitle",
-            "Could not load your servers."
+            "Could not load your demo servers."
         );
 
         renderServers();
-
         showToast(error.message);
     }
 }
@@ -281,6 +299,8 @@ async function loadDashboard() {
 // ==========================================
 
 function getServerStatus(server) {
+    if (server.demo) return false;
+
     return server.status === "online" ||
         server.status === "running";
 }
@@ -314,8 +334,8 @@ function renderServers() {
         grid.innerHTML = `
             <article class="add-card">
                 <span class="plus">...</span>
-                <b>Loading servers</b>
-                <small>Connecting to BlockHost...</small>
+                <b>Loading demo servers</b>
+                <small>Loading local demo entries...</small>
             </article>
         `;
 
@@ -346,105 +366,98 @@ function renderServers() {
         return;
     }
 
-    if (state.servers.length === 0) {
-        grid.innerHTML = `
-            <article class="add-card" id="addServerBtn">
-                <span class="plus">+</span>
-                <b>Add a server</b>
-                <small>Create your first server.</small>
-            </article>
+    state.servers.forEach((server, index) => {
+        const online = getServerStatus(server);
+
+        const card = document.createElement("article");
+        card.className = "server-card";
+
+        card.innerHTML = `
+            <div class="card-top">
+                <span class="game-icon">${escapeHTML(
+                    server.name.charAt(0).toUpperCase()
+                )}</span>
+                <span class="status offline">
+                    <i></i> Offline
+                </span>
+            </div>
+
+            <h3>
+                ${escapeHTML(server.name)}
+                <span class="demo-label">DEMO</span>
+            </h3>
+
+            <p class="server-desc">
+                Minecraft server · Demo preview only
+            </p>
+
+            <div class="demo-server-notice">
+                Not a real server. No payment or hosting resources involved.
+            </div>
+
+            <div class="metrics">
+                <div>
+                    <b>${formatMemory(server.memoryMb)}</b>
+                    <span>Demo memory</span>
+                </div>
+                <div>
+                    <b>Not running</b>
+                    <span>Status</span>
+                </div>
+                <div>
+                    <b>${index + 1}</b>
+                    <span>Demo entry</span>
+                </div>
+            </div>
+
+            <button class="open-panel">
+                Open demo panel <span>↗</span>
+            </button>
         `;
 
-        $("addServerBtn").addEventListener(
-            "click",
-            openCreateDialog
-        );
-    } else {
-        state.servers.forEach((server, index) => {
-            const online = getServerStatus(server);
-
-            const card = document.createElement("article");
-            card.className = "server-card";
-
-            card.innerHTML = `
-                <div class="card-top">
-                    <span class="game-icon">${escapeHTML(
-                        server.name.charAt(0).toUpperCase()
-                    )}</span>
-                    <span class="status ${online ? "online" : "offline"}">
-                        <i></i> ${online ? "Online" : "Offline"}
-                    </span>
-                </div>
-
-                <h3>${escapeHTML(server.name)}</h3>
-                <p class="server-desc">
-                    Minecraft server · Fabric 1.20.1
-                </p>
-
-                <div class="metrics">
-                    <div>
-                        <b>${formatMemory(server.memoryMb)}</b>
-                        <span>Memory</span>
-                    </div>
-                    <div>
-                        <b>${online ? "Running" : "Stopped"}</b>
-                        <span>Status</span>
-                    </div>
-                    <div>
-                        <b>${index + 1}</b>
-                        <span>Server</span>
-                    </div>
-                </div>
-
-                <button class="open-panel">
-                    Open control panel <span>↗</span>
-                </button>
-            `;
-
-            card.querySelector("button").addEventListener("click", () => {
-                openPanel(server);
-            });
-
-            grid.appendChild(card);
-
-            const dropdownButton = document.createElement("button");
-            dropdownButton.className = "dropdown-server";
-
-            dropdownButton.innerHTML = `
-                <span class="mini-icon">
-                    ${escapeHTML(server.name.charAt(0).toUpperCase())}
-                </span>
-                <span>
-                    <b>${escapeHTML(server.name)}</b>
-                    <small>${online ? "Online" : "Offline"}</small>
-                </span>
-                <i class="dot ${online ? "online" : "offline"}"></i>
-            `;
-
-            dropdownButton.addEventListener("click", () => {
-                openPanel(server);
-                closeDropdown();
-            });
-
-            dropdown.appendChild(dropdownButton);
+        card.querySelector("button").addEventListener("click", () => {
+            openPanel(server);
         });
 
-        const addCard = document.createElement("article");
-        addCard.className = "add-card";
-        addCard.id = "addServerBtn";
+        grid.appendChild(card);
 
-        addCard.innerHTML = `
-            <span class="plus">+</span>
-            <b>Add a server</b>
-            <small>Create another server.</small>
+        const dropdownButton = document.createElement("button");
+        dropdownButton.className = "dropdown-server";
+
+        dropdownButton.innerHTML = `
+            <span class="mini-icon">
+                ${escapeHTML(server.name.charAt(0).toUpperCase())}
+            </span>
+            <span>
+                <b>${escapeHTML(server.name)}</b>
+                <small>Demo server · Not running</small>
+            </span>
+            <i class="dot offline"></i>
         `;
 
-        addCard.addEventListener("click", openCreateDialog);
-        grid.appendChild(addCard);
-    }
+        dropdownButton.addEventListener("click", () => {
+            openPanel(server);
+            closeDropdown();
+        });
+
+        dropdown.appendChild(dropdownButton);
+    });
+
+    const addCard = document.createElement("article");
+    addCard.className = "add-card";
+    addCard.id = "addServerBtn";
+
+    addCard.innerHTML = `
+        <span class="plus">+</span>
+        <b>Add a demo server</b>
+        <small>Preview the server creation process.</small>
+    `;
+
+    addCard.addEventListener("click", openCreateDialog);
+    grid.appendChild(addCard);
 
     if (state.servers.length === 0) {
-        dropdown.innerHTML = "<p>No servers yet.</p>";
+        dropdown.innerHTML = "<p>No demo servers yet.</p>";
     }
 }
 
@@ -466,7 +479,7 @@ function updateServerStatus(server) {
         `dot ${online ? "online" : "offline"}`;
 
     $("sideStatus").textContent =
-        online ? "Online" : "Offline";
+        online ? "Online" : "Demo · Not running";
 
     $("cpuText").textContent = "--";
     $("ramText").textContent = formatMemory(server.memoryMb);
@@ -485,6 +498,16 @@ async function performPowerAction(action) {
     const server = state.selectedServer;
 
     if (!server || state.busy) return;
+
+    if (server.demo) {
+        setMessage(
+            "panelMessage",
+            "Demo mode: Starting and stopping are disabled because no real server exists."
+        );
+
+        showToast("Power controls are unavailable in demo mode.");
+        return;
+    }
 
     setBusy(true);
     setMessage("panelMessage", `${action} request in progress...`);
@@ -526,7 +549,7 @@ async function refreshLogs() {
 
     if (!server) return;
 
-    $("consoleLog").textContent = "Loading logs...";
+    $("consoleLog").textContent = "Loading demo information...";
 
     try {
         const result = await BlockHostAPI.serverLogs(server.id);
@@ -543,7 +566,7 @@ async function refreshLogs() {
 }
 
 // ==========================================
-// CREATE SERVER
+// CREATE DEMO SERVER
 // ==========================================
 
 function openCreateDialog() {
@@ -552,9 +575,11 @@ function openCreateDialog() {
         return;
     }
 
-    $("createServerDialog").hidden = false;
     $("createServerForm").reset();
+    $("newServerMemory").value = "2048";
+
     setMessage("createMessage", "");
+    $("createServerDialog").hidden = false;
 }
 
 function closeCreateDialog() {
@@ -575,25 +600,47 @@ async function createServer(event) {
         return;
     }
 
+    if (memoryMb < 1024 || memoryMb > 4096) {
+        setMessage(
+            "createMessage",
+            "Demo memory must be between 1024 and 4096 MB."
+        );
+        return;
+    }
+
     if (!eulaAccepted) {
         setMessage("createMessage", "You must accept the EULA.");
         return;
     }
 
     setBusy(true);
-    setMessage("createMessage", "Creating server...");
+
+    setMessage(
+        "createMessage",
+        "Creating local demo entry. No real server will be created..."
+    );
 
     try {
-        await BlockHostAPI.createServer(
+        const result = await BlockHostAPI.createServer(
             name,
             memoryMb,
             eulaAccepted
         );
 
+        if (!result.demo) {
+            throw new Error(
+                "Unexpected response: demo mode was not confirmed."
+            );
+        }
+
         closeCreateDialog();
-        showToast("Server created successfully.");
+
+        showToast(
+            "Demo entry created. No payment or real server was created."
+        );
 
         await loadDashboard();
+
     } catch (error) {
         setMessage("createMessage", error.message);
     } finally {
@@ -676,6 +723,7 @@ function initialize() {
 
     console.log("BlockHost frontend initialized.");
     console.log("API wrapper:", typeof BlockHostAPI);
+    console.log("DEMO MODE: enabled. No real servers can be created.");
 }
 
 initialize();

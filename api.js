@@ -4,8 +4,40 @@
 const BlockHostAPI = (() => {
     const API_URL = "https://blockhost-api.onrender.com";
     const REQUEST_TIMEOUT = 45000;
+    const DEMO_MODE = true;
+    const STORAGE_PREFIX = "blockhost_demo_servers_";
 
     let sessionToken = null;
+    let currentUsername = null;
+
+    function storageKey() {
+        const username = String(currentUsername || "guest")
+            .toLowerCase()
+            .replace(/[^a-z0-9_-]/g, "");
+
+        return STORAGE_PREFIX + username;
+    }
+
+    function readDemoServers() {
+        try {
+            const saved = localStorage.getItem(storageKey());
+            const parsed = saved ? JSON.parse(saved) : [];
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (error) {
+            console.error("Could not read demo servers:", error);
+            return [];
+        }
+    }
+
+    function saveDemoServers(servers) {
+        try {
+            localStorage.setItem(storageKey(), JSON.stringify(servers));
+        } catch (error) {
+            throw new Error(
+                "Demo servers could not be saved in this browser."
+            );
+        }
+    }
 
     async function request(endpoint, options = {}) {
         const controller = new AbortController();
@@ -42,13 +74,13 @@ const BlockHostAPI = (() => {
         } catch (error) {
             if (error.name === "AbortError") {
                 throw new Error(
-                    "Die Anfrage hat zu lange gedauert. Bitte versuche es erneut."
+                    "The request took too long. Please try again."
                 );
             }
 
             if (error instanceof TypeError) {
                 throw new Error(
-                    "Der BlockHost-Server ist momentan nicht erreichbar. Bitte versuche es erneut."
+                    "The BlockHost server is currently unavailable."
                 );
             }
 
@@ -65,10 +97,11 @@ const BlockHostAPI = (() => {
         });
 
         if (!result.token) {
-            throw new Error("Der Server hat kein Login-Token zurückgegeben.");
+            throw new Error("The server did not return a login token.");
         }
 
         sessionToken = result.token;
+        currentUsername = result.user.username;
 
         window.dispatchEvent(new Event("blockhost:login"));
 
@@ -91,15 +124,57 @@ const BlockHostAPI = (() => {
             }
         } finally {
             sessionToken = null;
+            currentUsername = null;
+
             window.dispatchEvent(new Event("blockhost:logout"));
         }
     }
 
     async function dashboard() {
+        if (DEMO_MODE) {
+            return {
+                servers: readDemoServers(),
+                demoMode: true,
+                nodeAvailable: false
+            };
+        }
+
         return request("/api/dashboard");
     }
 
     async function createServer(name, memoryMb, eulaAccepted) {
+        if (DEMO_MODE) {
+            if (!currentUsername) {
+                throw new Error("Please log in first.");
+            }
+
+            if (!eulaAccepted) {
+                throw new Error("You must accept the Minecraft EULA.");
+            }
+
+            const server = {
+                id: `demo-${Date.now()}-${Math.random()
+                    .toString(36)
+                    .slice(2, 8)}`,
+                name,
+                memoryMb,
+                status: "offline",
+                demo: true,
+                createdAt: new Date().toISOString()
+            };
+
+            const servers = readDemoServers();
+            servers.push(server);
+            saveDemoServers(servers);
+
+            return {
+                success: true,
+                demo: true,
+                server,
+                message: "Demo server created locally. No real server exists."
+            };
+        }
+
         return request("/api/servers", {
             method: "POST",
             body: JSON.stringify({ name, memoryMb, eulaAccepted })
@@ -107,18 +182,42 @@ const BlockHostAPI = (() => {
     }
 
     async function startServer(id) {
+        if (DEMO_MODE) {
+            throw new Error(
+                "This is a demo server. No real server can be started."
+            );
+        }
+
         return request(`/api/servers/${encodeURIComponent(id)}/start`, {
             method: "POST"
         });
     }
 
     async function stopServer(id) {
+        if (DEMO_MODE) {
+            throw new Error(
+                "This is a demo server. No real server can be stopped."
+            );
+        }
+
         return request(`/api/servers/${encodeURIComponent(id)}/stop`, {
             method: "POST"
         });
     }
 
     async function serverLogs(id) {
+        if (DEMO_MODE) {
+            return {
+                demo: true,
+                logs: [
+                    "[BlockHost Demo] This is a simulated server entry.",
+                    "[BlockHost Demo] No Minecraft process is running.",
+                    "[BlockHost Demo] No node is connected.",
+                    "[BlockHost Demo] Real server features will be available later."
+                ]
+            };
+        }
+
         return request(`/api/servers/${encodeURIComponent(id)}/logs`);
     }
 

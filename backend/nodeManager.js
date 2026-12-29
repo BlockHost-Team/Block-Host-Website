@@ -37,6 +37,12 @@ async function getNodeMetrics() {
 }
 
 async function getServers() {
+    // Ohne konfigurierte Nodes ist eine leere Serverliste normal.
+    // Das Dashboard kann dadurch trotzdem geladen werden.
+    if (!nodeAvailable) {
+        return [];
+    }
+
     return nodeRequest("/api/servers");
 }
 

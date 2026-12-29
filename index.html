@@ -8,7 +8,108 @@
   <meta name="description" content="BlockHost game server hosting dashboard">
   <title>BlockHost — Game Server Hosting</title>
   <link rel="stylesheet" href="style.css">
+
+  <style>
+    #createServerDialog {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: rgba(0, 0, 0, .78);
+      backdrop-filter: blur(5px);
+    }
+
+    #createServerDialog[hidden] {
+      display: none !important;
+    }
+
+    #createServerForm {
+      width: min(100%, 440px);
+      display: grid;
+      gap: 13px;
+      padding: 25px;
+      background: #131a26;
+      border: 1px solid #344765;
+      border-radius: 14px;
+      box-shadow: 0 25px 80px #000b;
+    }
+
+    #createServerForm h2 {
+      font-size: 22px;
+    }
+
+    #createServerForm > input:not([type="checkbox"]) {
+      width: 100%;
+      padding: 12px;
+      color: #e7edf7;
+      background: #080c13;
+      border: 1px solid #243149;
+      border-radius: 7px;
+    }
+
+    #createServerForm button {
+      padding: 11px 14px;
+      color: white;
+      background: #397df0;
+      border: 0;
+      border-radius: 7px;
+      font-weight: 700;
+    }
+
+    #createServerForm button[type="button"] {
+      background: #26364d;
+    }
+
+    .demo-notice {
+      padding: 13px;
+      color: #f5d69a;
+      background: #332817;
+      border: 1px solid #795b2b;
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.7;
+    }
+
+    .demo-label {
+      display: inline-block;
+      margin-left: 7px;
+      padding: 3px 7px;
+      color: #f5d69a;
+      background: #49371d;
+      border: 1px solid #795b2b;
+      border-radius: 5px;
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: .7px;
+      vertical-align: middle;
+    }
+
+    .demo-server-notice {
+      margin-top: 12px;
+      padding: 10px;
+      color: #f5d69a;
+      background: #332817;
+      border: 1px solid #795b2b;
+      border-radius: 7px;
+      font-size: 11px;
+    }
+
+    #eulaAccepted {
+      accent-color: #4789fa;
+    }
+
+    #createServerForm label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #b8c5d8;
+      font-size: 12px;
+    }
+  </style>
 </head>
+
 <body>
 <div class="shell">
 
@@ -99,6 +200,12 @@
         <span class="example-tag" id="connectionTag">NOT CONNECTED</span>
       </div>
 
+      <div class="demo-notice" style="margin-bottom:16px">
+        DEMO MODE: Server creation is for testing only.
+        No payment is taken and no real game server or hosting resources
+        are created.
+      </div>
+
       <div class="server-grid" id="serverGrid">
         <article class="add-card" id="loginCard">
           <span class="plus">+</span>
@@ -183,14 +290,14 @@
               <h2>Server console</h2>
               <p>Recent server output.</p>
             </div>
-            <span class="live"><i></i> LIVE API</span>
+            <span class="live"><i></i> DEMO</span>
           </div>
-          <pre id="consoleLog">Waiting for server logs...</pre>
+          <pre id="consoleLog">Demo server console is not connected.</pre>
           <button class="open-panel" id="refreshLogsBtn">Refresh logs</button>
         </div>
 
         <p class="demo-warning" id="panelMessage">
-          Server controls require a connected BlockHost backend.
+          DEMO SERVER: This is only a local preview. No real server exists.
         </p>
       </section>
     </div>
@@ -242,12 +349,10 @@
 
         <form id="adminPlanForm" class="console-form">
           <input type="hidden" id="adminPlanId">
-
           <select id="adminPlanGame" required>
             <option value="minecraft">Minecraft</option>
             <option value="rust">Rust</option>
           </select>
-
           <input id="adminPlanName" placeholder="Plan name" maxlength="50" required>
           <input id="adminPlanDescription" placeholder="Description" maxlength="500">
           <input id="adminPlanPrice" type="number" min="0" step="0.01"
@@ -256,7 +361,6 @@
             placeholder="Memory MB" required>
           <input id="adminPlanStorage" type="number" min="1"
             placeholder="Storage GB" required>
-
           <button type="submit" id="adminPlanSubmit">Create plan</button>
           <button type="button" class="open-panel" id="adminPlanCancel" hidden>
             Cancel edit
@@ -341,16 +445,29 @@
 
 <div id="createServerDialog" hidden>
   <form id="createServerForm">
-    <h2>Create a server</h2>
-    <input id="newServerName" placeholder="Server name" maxlength="30" required>
-    <input id="newServerMemory" type="number" min="1024" max="4096"
-      value="2048" required>
+    <h2>Create a server <span class="demo-label">DEMO</span></h2>
+
+    <div class="demo-notice">
+      <strong>Demo mode — no real server will be created.</strong><br>
+      This is a preview only. You will not be charged.
+      No payment is taken, no hosting resources are reserved,
+      and no Minecraft server is provisioned.
+    </div>
+
+    <input id="newServerName" placeholder="Server name"
+      maxlength="30" required>
+
+    <input id="newServerMemory" type="number"
+      min="1024" max="4096" value="2048" required>
+
     <label>
       <input id="eulaAccepted" type="checkbox" required>
       I accept the Minecraft EULA.
     </label>
-    <button type="submit">Create server</button>
+
+    <button type="submit">Create demo server</button>
     <button type="button" id="cancelCreateBtn">Cancel</button>
+
     <p id="createMessage" role="status"></p>
   </form>
 </div>

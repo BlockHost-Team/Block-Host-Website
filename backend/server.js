@@ -1,10 +1,13 @@
 
+"use strict";
+
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 
 const auth = require("./auth");
+const admin = require("./admin");
 const nodeManager = require("./nodeManager");
 
 const {
@@ -13,16 +16,19 @@ const {
 } = require("./serverAccess");
 
 const app = express();
-const PORT = process.env.PORT || 3000;
 
-// Trust Render's reverse proxy
+const PORT = Number(process.env.PORT) || 3000;
+
+// --------------------------------------------------
+// SECURITY AND CONFIGURATION
+// --------------------------------------------------
+
 app.set("trust proxy", 1);
 
-// Security middleware
-app.use(helmet());
-app.use(express.json({ limit: "20kb" }));
+app.disable("x-powered-by");
 
-// CORS CONFIGURATION
+app.use(helmet());
+
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
     .split(",")
     .map(origin => origin.trim())
@@ -30,278 +36,392 @@ const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
 
 app.use(cors({
     origin(origin, callback) {
-        if (!origin || allowedOrigins.includes(origin)) {
+        // Allow requests without an Origin header, e.g. health checks.
+        if (!origin) {
             return callback(null, true);
         }
 
-        callback(new Error("Origin not allowed"));
-    }
+        if (
+            allowedOrigins.length === 0 ||
+            allowedOrigins.includes(origin)
+        ) {
+            return callback(null, true);
+        }
+
+        return callback(new Error("Origin not allowed by CORS."));
+    },
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    credentials: false
 }));
 
-// RATE LIMITING
+app.use(express.json({
+    limit: "20kb"
+}));
+
 const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 100,
     standardHeaders: true,
-    legacyHeaders: false
+    legacyHeaders: false,
+    message: {
+        error: "Too many requests. Please try again later."
+    }
 });
 
 app.use("/api", apiLimiter);
 
-// AUTHENTICATION
+// --------------------------------------------------
+// AUTHENTICATION ROUTES
+// --------------------------------------------------
+
 app.use("/api/auth", auth.router);
 
+// --------------------------------------------------
+// ADMIN ROUTES
+// --------------------------------------------------
+
+app.use("/api/admin", admin.router);
+
+// --------------------------------------------------
 // HEALTH CHECK
+// --------------------------------------------------
+
 app.get("/api/health", (req, res) => {
     res.json({
         status: "online",
-        service: "BlockHost API"
+        service: "BlockHost API",
+        timestamp: new Date().toISOString()
     });
 });
 
-// NODE STATUS
-app.get("/api/node/health", auth.authenticate, async (req, res) => {
-    if (!nodeManager.nodeAvailable) {
-        return res.status(503).json({
-            error: "No Minecraft node configured"
-        });
-    }
+// --------------------------------------------------
+// AUTHENTICATION HELPER
+// --------------------------------------------------
 
-    try {
-        res.json(await nodeManager.getNodeHealth());
-    } catch (error) {
-        console.error("Node health error:", error);
-        res.status(503).json({ error: "Node unavailable" });
-    }
-});
-
-app.get("/api/node/metrics", auth.authenticate, async (req, res) => {
-    if (!nodeManager.nodeAvailable) {
-        return res.status(503).json({
-            error: "No Minecraft node configured"
-        });
-    }
-
-    try {
-        res.json(await nodeManager.getNodeMetrics());
-    } catch (error) {
-        console.error("Node metrics error:", error);
-        res.status(503).json({ error: "Node unavailable" });
-    }
-});
-
-// USER DASHBOARD
-app.get("/api/dashboard", auth.authenticate, async (req, res) => {
-    if (!nodeManager.nodeAvailable) {
-        return res.json({
-            servers: [],
-            nodeAvailable: false,
-            message: "No Minecraft nodes are configured yet."
-        });
-    }
-
-    try {
-        const servers = await nodeManager.getServers();
-
-        const ownedServers = servers.filter(server =>
-            ownsServer(server.id, req.user.id)
-        );
-
-        res.json({
-            servers: ownedServers,
-            nodeAvailable: true
-        });
-    } catch (error) {
-        console.error("Dashboard error:", error);
-
-        res.status(500).json({
-            error: "Could not load dashboard"
-        });
-    }
-});
-
-// CREATE SERVER
-app.post("/api/servers", auth.authenticate, async (req, res) => {
-    if (!nodeManager.nodeAvailable) {
-        return res.status(503).json({
-            error: "Minecraft server creation is currently unavailable. No nodes are configured."
-        });
-    }
-
-    try {
-        const { name, memoryMb, eulaAccepted } = req.body;
-
-        if (
-            typeof name !== "string" ||
-            !/^[a-zA-Z0-9_-]{3,24}$/.test(name)
-        ) {
-            return res.status(400).json({
-                error: "Server name must be 3–24 letters, numbers, _ or -"
-            });
-        }
-
-        if (
-            !Number.isInteger(memoryMb) ||
-            memoryMb < 1024 ||
-            memoryMb > 4096
-        ) {
-            return res.status(400).json({
-                error: "Invalid memory allocation"
-            });
-        }
-
-        if (eulaAccepted !== true) {
-            return res.status(400).json({
-                error: "Minecraft EULA acceptance is required"
-            });
-        }
-
-        const result = await nodeManager.createServer(
-            name,
-            memoryMb,
-            true
-        );
-
-        const server = result.server || result;
-
-        if (!server.id) {
-            throw new Error("Node did not return a server ID");
-        }
-
-        registerOwnership(server.id, req.user.id);
-
-        res.status(201).json({ server });
-
-    } catch (error) {
-        console.error("Create server error:", error);
-
-        res.status(500).json({
-            error: error.message || "Could not create server"
-        });
-    }
-});
-
-// OWNERSHIP CHECK
-async function checkOwnership(req, res, next) {
-    try {
-        const serverId = req.params.id;
-
-        if (!ownsServer(serverId, req.user.id)) {
-            return res.status(404).json({
-                error: "Server not found"
-            });
-        }
-
-        next();
-
-    } catch (error) {
-        res.status(500).json({
-            error: "Ownership check failed"
-        });
-    }
+function requireAuth(req, res, next) {
+    return auth.authenticate(req, res, next);
 }
 
-// START SERVER
-app.post(
-    "/api/servers/:id/start",
-    auth.authenticate,
-    checkOwnership,
+// --------------------------------------------------
+// NODE HEALTH
+// --------------------------------------------------
+
+app.get(
+    "/api/node/health",
+    requireAuth,
     async (req, res) => {
-        if (!nodeManager.nodeAvailable) {
-            return res.status(503).json({
-                error: "No Minecraft node configured"
+        try {
+            const health = await nodeManager.getNodeHealth();
+
+            res.json({
+                available: true,
+                node: health
+            });
+        } catch (error) {
+            res.status(503).json({
+                available: false,
+                error: error.message || "Node unavailable."
             });
         }
+    }
+);
 
+// --------------------------------------------------
+// NODE METRICS
+// --------------------------------------------------
+
+app.get(
+    "/api/node/metrics",
+    requireAuth,
+    async (req, res) => {
         try {
-            const result = await nodeManager.startServer(req.params.id);
-            res.json(result);
+            const metrics = await nodeManager.getNodeMetrics();
 
+            res.json({
+                available: true,
+                metrics
+            });
+        } catch (error) {
+            res.status(503).json({
+                available: false,
+                error: error.message || "Node metrics unavailable."
+            });
+        }
+    }
+);
+
+// --------------------------------------------------
+// USER DASHBOARD
+// --------------------------------------------------
+
+app.get(
+    "/api/dashboard",
+    requireAuth,
+    async (req, res) => {
+        try {
+            const result = await nodeManager.getServers();
+
+            const allServers = Array.isArray(result)
+                ? result
+                : Array.isArray(result.servers)
+                    ? result.servers
+                    : [];
+
+            const userServers = allServers.filter(server =>
+                server &&
+                server.id &&
+                ownsServer(String(server.id), req.user.id)
+            );
+
+            res.json({
+                user: req.user,
+                servers: userServers,
+                nodeAvailable: nodeManager.nodeAvailable
+            });
+        } catch (error) {
+            console.error("Dashboard error:", error);
+
+            res.status(503).json({
+                error: "Could not load your servers.",
+                servers: [],
+                nodeAvailable: false
+            });
+        }
+    }
+);
+
+// --------------------------------------------------
+// CREATE SERVER
+// --------------------------------------------------
+
+app.post(
+    "/api/servers",
+    requireAuth,
+    async (req, res) => {
+        try {
+            const {
+                name,
+                memoryMb,
+                eulaAccepted
+            } = req.body;
+
+            if (
+                typeof name !== "string" ||
+                !/^[a-zA-Z0-9_-]{3,24}$/.test(name)
+            ) {
+                return res.status(400).json({
+                    error: "Server name must be 3–24 characters and contain only letters, numbers, underscores or hyphens."
+                });
+            }
+
+            if (
+                !Number.isInteger(memoryMb) ||
+                memoryMb < 1024 ||
+                memoryMb > 4096
+            ) {
+                return res.status(400).json({
+                    error: "Memory must be between 1024 and 4096 MB."
+                });
+            }
+
+            if (eulaAccepted !== true) {
+                return res.status(400).json({
+                    error: "You must accept the Minecraft EULA."
+                });
+            }
+
+            const server = await nodeManager.createServer(
+                name,
+                memoryMb,
+                true
+            );
+
+            if (!server || !server.id) {
+                throw new Error(
+                    "The node did not return a valid server ID."
+                );
+            }
+
+            registerOwnership(
+                String(server.id),
+                req.user.id
+            );
+
+            res.status(201).json({
+                message: "Server created successfully.",
+                server
+            });
+        } catch (error) {
+            console.error("Create server error:", error);
+
+            res.status(500).json({
+                error: error.message || "Could not create server."
+            });
+        }
+    }
+);
+
+// --------------------------------------------------
+// SERVER OWNERSHIP CHECK
+// --------------------------------------------------
+
+function checkOwnership(req, res, next) {
+    const serverId = req.params.id;
+
+    if (
+        typeof serverId !== "string" ||
+        !serverId ||
+        !ownsServer(serverId, req.user.id)
+    ) {
+        return res.status(404).json({
+            error: "Server not found."
+        });
+    }
+
+    next();
+}
+
+// --------------------------------------------------
+// START SERVER
+// --------------------------------------------------
+
+app.post(
+    "/api/servers/:id/start",
+    requireAuth,
+    checkOwnership,
+    async (req, res) => {
+        try {
+            const server = await nodeManager.startServer(
+                req.params.id
+            );
+
+            res.json({
+                message: "Server start requested.",
+                server
+            });
         } catch (error) {
             console.error("Start server error:", error);
 
             res.status(500).json({
-                error: "Could not start server"
+                error: error.message || "Could not start server."
             });
         }
     }
 );
 
+// --------------------------------------------------
 // STOP SERVER
+// --------------------------------------------------
+
 app.post(
     "/api/servers/:id/stop",
-    auth.authenticate,
+    requireAuth,
     checkOwnership,
     async (req, res) => {
-        if (!nodeManager.nodeAvailable) {
-            return res.status(503).json({
-                error: "No Minecraft node configured"
-            });
-        }
-
         try {
-            const result = await nodeManager.stopServer(req.params.id);
-            res.json(result);
+            const server = await nodeManager.stopServer(
+                req.params.id
+            );
 
+            res.json({
+                message: "Server stop requested.",
+                server
+            });
         } catch (error) {
             console.error("Stop server error:", error);
 
             res.status(500).json({
-                error: "Could not stop server"
+                error: error.message || "Could not stop server."
             });
         }
     }
 );
 
+// --------------------------------------------------
 // SERVER LOGS
+// --------------------------------------------------
+
 app.get(
-    "/api/dashboard/servers/:id/logs",
-    auth.authenticate,
+    "/api/servers/:id/logs",
+    requireAuth,
     checkOwnership,
     async (req, res) => {
-        if (!nodeManager.nodeAvailable) {
-            return res.status(503).json({
-                error: "No Minecraft node configured"
-            });
-        }
-
         try {
-            const logs = await nodeManager.getServerLogs(req.params.id);
-            res.json(logs);
+            const logs = await nodeManager.getServerLogs(
+                req.params.id
+            );
 
+            res.json({
+                logs
+            });
         } catch (error) {
             console.error("Server logs error:", error);
 
             res.status(500).json({
-                error: "Could not retrieve server logs"
+                error: error.message || "Could not retrieve server logs."
             });
         }
     }
 );
 
-// UNKNOWN ROUTE
+// --------------------------------------------------
+// 404 HANDLER
+// --------------------------------------------------
+
 app.use((req, res) => {
     res.status(404).json({
-        error: "API endpoint not found"
+        error: "API endpoint not found."
     });
 });
 
-// ERROR HANDLER
+// --------------------------------------------------
+// GLOBAL ERROR HANDLER
+// --------------------------------------------------
+
 app.use((error, req, res, next) => {
-    console.error("API error:", error.message);
+    console.error("Unhandled API error:", error);
+
+    if (res.headersSent) {
+        return next(error);
+    }
+
+    if (error.message === "Origin not allowed by CORS.") {
+        return res.status(403).json({
+            error: "This origin is not allowed."
+        });
+    }
 
     res.status(500).json({
-        error: "Internal server error"
+        error: "Internal server error."
     });
 });
 
-// START SERVER
-app.listen(PORT, "0.0.0.0", () => {
-    console.log(`BlockHost API running on port ${PORT}`);
+// --------------------------------------------------
+// START APPLICATION
+// --------------------------------------------------
 
-    if (nodeManager.nodeAvailable) {
-        console.log("Minecraft node configuration detected.");
-    } else {
-        console.log("No Minecraft nodes configured. Running in node-less mode.");
+async function startServer() {
+    try {
+        console.log("Initializing BlockHost admin system...");
+
+        await admin.initializeAdmin();
+
+        app.listen(PORT, "0.0.0.0", () => {
+            console.log("----------------------------------");
+            console.log("       BLOCKHOST API ONLINE       ");
+            console.log("----------------------------------");
+            console.log(`Port: ${PORT}`);
+            console.log(`Node available: ${nodeManager.nodeAvailable}`);
+            console.log("Admin system: initialized");
+            console.log("----------------------------------");
+        });
+    } catch (error) {
+        console.error("BlockHost startup failed:", error);
+        process.exit(1);
     }
-});
+}
+
+startServer();
+
+module.exports = app;

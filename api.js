@@ -22,6 +22,7 @@ const BlockHostAPI = (() => {
         try {
             const saved = localStorage.getItem(storageKey());
             const parsed = saved ? JSON.parse(saved) : [];
+
             return Array.isArray(parsed) ? parsed : [];
         } catch (error) {
             console.error("Could not read demo servers:", error);
@@ -41,6 +42,7 @@ const BlockHostAPI = (() => {
 
     async function request(endpoint, options = {}) {
         const controller = new AbortController();
+
         const timeout = setTimeout(
             () => controller.abort(),
             REQUEST_TIMEOUT
@@ -142,13 +144,38 @@ const BlockHostAPI = (() => {
         return request("/api/dashboard");
     }
 
-    async function createServer(name, memoryMb, eulaAccepted) {
+    async function availablePlans(game) {
+        if (!["minecraft", "rust"].includes(game)) {
+            throw new Error("Please select Minecraft or Rust.");
+        }
+
+        const result = await request(
+            `/api/plans?game=${encodeURIComponent(game)}`
+        );
+
+        return {
+            plans: Array.isArray(result.plans) ? result.plans : []
+        };
+    }
+
+    async function createServer(name, game, plan, eulaAccepted) {
         if (DEMO_MODE) {
             if (!currentUsername) {
                 throw new Error("Please log in first.");
             }
 
-            if (!eulaAccepted) {
+            if (!["minecraft", "rust"].includes(game)) {
+                throw new Error("Invalid game selection.");
+            }
+
+            if (!plan || String(plan.game) !== game) {
+                throw new Error("Please select a valid plan.");
+            }
+
+            if (
+                game === "minecraft" &&
+                eulaAccepted !== true
+            ) {
                 throw new Error("You must accept the Minecraft EULA.");
             }
 
@@ -157,7 +184,12 @@ const BlockHostAPI = (() => {
                     .toString(36)
                     .slice(2, 8)}`,
                 name,
-                memoryMb,
+                game,
+                planId: String(plan.id),
+                planName: plan.name,
+                priceCents: Number(plan.price_cents),
+                memoryMb: Number(plan.memory_mb),
+                storageGb: Number(plan.storage_gb),
                 status: "offline",
                 demo: true,
                 createdAt: new Date().toISOString()
@@ -171,14 +203,13 @@ const BlockHostAPI = (() => {
                 success: true,
                 demo: true,
                 server,
-                message: "Demo server created locally. No real server exists."
+                message: "Demo entry created locally. No real server exists."
             };
         }
 
-        return request("/api/servers", {
-            method: "POST",
-            body: JSON.stringify({ name, memoryMb, eulaAccepted })
-        });
+        throw new Error(
+            "Real server creation is currently disabled."
+        );
     }
 
     async function startServer(id) {
@@ -211,7 +242,7 @@ const BlockHostAPI = (() => {
                 demo: true,
                 logs: [
                     "[BlockHost Demo] This is a simulated server entry.",
-                    "[BlockHost Demo] No Minecraft process is running.",
+                    "[BlockHost Demo] No game server process is running.",
                     "[BlockHost Demo] No node is connected.",
                     "[BlockHost Demo] Real server features will be available later."
                 ]
@@ -302,6 +333,7 @@ const BlockHostAPI = (() => {
         register,
         logout,
         dashboard,
+        availablePlans,
         createServer,
         startServer,
         stopServer,
